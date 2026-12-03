@@ -23,22 +23,30 @@
 <MudPaper Class="pa-4" Elevation="1">
     <MudText Typo="Typo.h6">1. Store</MudText>
     <MudTextField T="string" Label="Store name" @bind-Value="_name" Required="true" Class="mb-2" />
-    <MudTextField T="string" Label="Timezone (IANA id)" @bind-Value="_timezone" Placeholder="Africa/Johannesburg" Required="true" Class="mb-4" />
+    <MudTextField T="string" Label="Timezone (IANA id)" @bind-Value="_timezone" Placeholder="Africa/Johannesburg" Required="true" Class="mb-2" />
+    <MudSwitch T="bool" @bind-Value="_autoAccept" Color="Color.Primary" Label="Auto-accept and send to POS" Class="mb-2" />
+    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-4">
+        On (default): Harmony POST injects the till immediately. Off: orders wait on the tablet until staff Accept.
+    </MudText>
 
     <MudText Typo="Typo.h6">2. Channel connection (Order Harmony)</MudText>
-    <MudTextField T="string" Label="Location key we issue" @bind-Value="_locationKey" Required="true" Class="mb-2" />
+    <MudStack Row="true" AlignItems="AlignItems.End" Class="mb-2">
+        <MudTextField T="string" Label="Location key we issue" @bind-Value="_locationKey" Required="true" Class="flex-grow-1" />
+        <MudButton Variant="Variant.Outlined" OnClick="GenerateLocationKey" Class="mb-2">Generate</MudButton>
+    </MudStack>
     <MudTextField T="string" Label="Webhook URL (issued by Order Harmony per environment)" @bind-Value="_webhookUrl" Required="true" Class="mb-2" />
     <MudTextField T="string" Label="Signing secret reference" @bind-Value="_signingSecretRef" Required="true" Class="mb-4" />
 
     <MudText Typo="Typo.h6">3. POS connection</MudText>
-    <MudSelect T="PosType" Label="POS" @bind-Value="_posType" Class="mb-2">
-        <MudSelectItem Value="PosType.Pilot">Pilot</MudSelectItem>
+    <MudSelect T="PosType" Label="POS" Value="_posType" ValueChanged="OnPosTypeChanged" Class="mb-2">
+        <MudSelectItem Value="PosType.Pilot">Pilot UAT</MudSelectItem>
+        <MudSelectItem Value="PosType.PilotLive">Pilot Live</MudSelectItem>
         <MudSelectItem Value="PosType.Gaap">GAAP</MudSelectItem>
     </MudSelect>
 
-    @if (_posType == PosType.Pilot)
+    @if (_posType.IsPilot())
     {
-        <PilotPosConnectionCard Connection="_posConnection" ProbeSucceeded="OnPilotProbe" />
+        <PilotPosConnectionCard @key="_posType" Connection="_posConnection" ProbeSucceeded="OnPilotProbe" />
     }
     else
     {
@@ -77,6 +85,7 @@
 @code {
     private string _name = "";
     private string _timezone = "Africa/Johannesburg";
+    private bool _autoAccept = true;
     private string _locationKey = "";
     private string _webhookUrl = "";
     private string _signingSecretRef = "local://oh-signing-secret";
@@ -98,17 +107,30 @@
     };
 
     private bool CanActivate => _storeId is not null && (
-        (_posType == PosType.Pilot && _pilotProbeOk && !string.IsNullOrWhiteSpace(_posConnection.SecretRef))
+        (_posType.IsPilot() && _pilotProbeOk && !string.IsNullOrWhiteSpace(_posConnection.SecretRef))
         || (_posType == PosType.Gaap && _gaapHealth?.Healthy == true));
 
+    private void OnPosTypeChanged(PosType posType)
+    {
+        _posType = posType;
+        _pilotProbeOk = false;
+        _gaapHealth = null;
+        if (posType.IsPilot())
+        {
+            _posConnection.PosType = posType;
+        }
+    }
+
     private void OnPilotProbe(bool ok) => _pilotProbeOk = ok;
+
+    private void GenerateLocationKey() => _locationKey = LocationKeys.New();
 
     private async Task SaveAsDraftAsync()
     {
         _saveError = null;
         _gaapHealth = null;
 
-        if (_posType == PosType.Pilot && !_pilotProbeOk)
+        if (_posType.IsPilot() && !_pilotProbeOk)
         {
             _saveError = "Test the Pilot connection before saving — vendor and store come from the API key.";
             return;
@@ -142,7 +164,7 @@
     {
         if (_storeId is null)
         {
-            var store = new Store { Name = _name, Timezone = _timezone, State = StoreState.Draft };
+            var store = new Store { Name = _name, Timezone = _timezone, State = StoreState.Draft, AutoAcceptOrders = _autoAccept };
             await StoreRepository.CreateAsync(store, CancellationToken.None);
             _storeId = store.Id;
             return;
@@ -153,6 +175,7 @@
         {
             existing.Name = _name;
             existing.Timezone = _timezone;
+            existing.AutoAcceptOrders = _autoAccept;
         }
     }
 

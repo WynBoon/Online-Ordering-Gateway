@@ -27,5 +27,9 @@ public interface IStoreRepository
     /// <summary>Insert or replace the store's outbound POS connection.</summary>
     Task SavePosConnectionAsync(PosConnection connection, CancellationToken ct);
 
+    Task SaveChannelConnectionAsync(ChannelConnection connection, CancellationToken ct);
+
+    Task UpdateSettingsAsync(Guid storeId, bool autoAcceptOrders, CancellationToken ct);
+
     Task UpdateDefaultDeviceFunctionsAsync(Guid storeId, DeviceFunction functions, CancellationToken ct);
 }

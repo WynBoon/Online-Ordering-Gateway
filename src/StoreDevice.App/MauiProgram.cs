@@ -25,6 +25,8 @@ public static class MauiProgram
         builder.Services.AddTransient<Pages.OnboardingPage>();
         builder.Services.AddTransient<Pages.BoardPage>();
         builder.Services.AddTransient<Pages.OrderPage>();
+        builder.Services.AddTransient<OutOfStockViewModel>();
+        builder.Services.AddTransient<Pages.OutOfStockPage>();
 
 #if DEBUG
         builder.Logging.AddDebug();

@@ -87,4 +87,36 @@ public sealed class StoreRepository(GatewayDbContext db) : IStoreRepository
         store.DefaultDeviceFunctions = functions;
         await db.SaveChangesAsync(ct);
     }
+
+    public async Task SaveChannelConnectionAsync(ChannelConnection connection, CancellationToken ct)
+    {
+        var existing = await db.ChannelConnections.FirstOrDefaultAsync(c => c.StoreId == connection.StoreId, ct);
+        if (existing is null)
+        {
+            db.ChannelConnections.Add(connection);
+        }
+        else
+        {
+            existing.LocationKey = connection.LocationKey;
+            existing.WebhookUrl = connection.WebhookUrl;
+            if (!string.IsNullOrWhiteSpace(connection.SigningSecretRef))
+            {
+                existing.SigningSecretRef = connection.SigningSecretRef;
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task UpdateSettingsAsync(Guid storeId, bool autoAcceptOrders, CancellationToken ct)
+    {
+        var store = await db.Stores.FirstOrDefaultAsync(s => s.Id == storeId, ct);
+        if (store is null)
+        {
+            return;
+        }
+
+        store.AutoAcceptOrders = autoAcceptOrders;
+        await db.SaveChangesAsync(ct);
+    }
 }

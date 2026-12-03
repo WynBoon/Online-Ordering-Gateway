@@ -6,5 +6,6 @@ public partial class AppShell : Shell
     {
         InitializeComponent();
         Routing.RegisterRoute("order", typeof(Pages.OrderPage));
+        Routing.RegisterRoute("oos", typeof(Pages.OutOfStockPage));
     }
 }

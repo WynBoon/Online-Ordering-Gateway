@@ -8,5 +8,16 @@ namespace Gateway.Domain.Enums;
 public enum PosType
 {
     Gaap,
-    Pilot
+
+    /// <summary>Pilot QA. Existing rows keep this value, so they stay on the UAT host.</summary>
+    Pilot,
+
+    /// <summary>Pilot production (<c>openapi.pilotlive.co.za</c>).</summary>
+    PilotLive
+}
+
+public static class PosTypeExtensions
+{
+    public static bool IsPilot(this PosType posType) =>
+        posType is PosType.Pilot or PosType.PilotLive;
 }

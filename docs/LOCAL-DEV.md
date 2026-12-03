@@ -55,7 +55,7 @@ dotnet run --project src/Gateway.Portal --launch-profile http
 
 http://localhost:5083 — command centre and store list, no Entra sign-in until `AzureAd:ClientId` is set. The live ticker stays empty without Service Bus.
 
-Open a store (or **Onboard store**) and paste the Pilot API key on the POS card. **Test connection** calls QA `POST /Authorization/Token` (`Pilot:BaseUrl` in `appsettings.Development.json`), fills vendor/store from the response, and shows permissions. Save writes the API key onto `PosConnection` — not a Key Vault URI. Seeded stores still use `local://pilot-api-key` until you replace it there.
+Open a store (or **Onboard store**) and choose **Pilot UAT** or **Pilot Live**, then paste that environment's API key. **Test connection** calls `POST /Authorization/Token` on `Pilot:UatBaseUrl` or `Pilot:LiveBaseUrl`, fills vendor/store from the response, and shows permissions. Save writes the API key onto `PosConnection` — not a Key Vault URI. Seeded stores stay **Pilot UAT** and still use `local://pilot-api-key` until you replace it there.
 
 ## 5. Run the worker (optional)
 
@@ -70,6 +70,42 @@ func start
 The Service Bus-triggered webhook function is **disabled** locally (`AzureWebJobs.OutboundWebhookDeliveryFunction.Disabled=true`). Timer functions (outbox, GAAP poll, menu re-pull) still run; outbox dispatch no-ops until `ConnectionStrings:ServiceBus` is set.
 
 To enable webhook delivery locally: stand up a Service Bus topic `order-events` with subscriptions `webhook-delivery` (sessions on) and `portal-live-feed`, set the connection string, and set `AzureWebJobs.OutboundWebhookDeliveryFunction.Disabled` to `false`.
+
+## Health and telemetry
+
+**Platform health** (API and Portal, anonymous, never calls a POS):
+
+| Path | Checks | Use |
+|---|---|---|
+| `/healthz/live` | nothing, the process answers | liveness |
+| `/healthz/ready` | SQL connect, 4s limit | App Service Health Check path |
+
+Returns `Healthy` 200 or `Unhealthy` 503. Not the same as Order Harmony's `GET /health`, which needs a location key and pings that store's POS.
+
+**Application Insights** turns on when `APPLICATIONINSIGHTS_CONNECTION_STRING` is set (API, Portal, Worker). Nothing is sent locally without it. `/healthz` requests are filtered out of telemetry.
+
+Gateway spans (`Gateway` ActivitySource, `src/Gateway.Application/Diagnostics/GatewayTelemetry.cs`): `order.inject`, `pos.create_order`, `order.accept`, `order.status_sync`, `device.order_action`, `pos.get_menu`, `pos.health`, `outbox.dispatch`, `webhook.deliver`. Tags: `store_id`, `order_ref`, `pos_type`, `outcome`, `error_code`, `retryable`, `from_status`, `to_status`, `event_type`. Identifiers only — no customer PII.
+
+Follow one order in Application Insights → Logs:
+
+```kusto
+union requests, dependencies
+| where customDimensions.order_ref == "ORDER-REF-HERE"
+| project timestamp, cloud_RoleName, name, resultCode, success, duration,
+          outcome = tostring(customDimensions.outcome), error_code = tostring(customDimensions.error_code)
+| order by timestamp asc
+```
+
+Failures by store, last 24h:
+
+```kusto
+dependencies
+| where timestamp > ago(24h) and name in ("pos.create_order", "webhook.deliver") and success == false
+| summarize failures = count() by store_id = tostring(customDimensions.store_id), name, error_code = tostring(customDimensions.error_code)
+| order by failures desc
+```
+
+The order's request and the Worker's outbox/webhook spans are separate traces (the outbox hop is timer-driven), so join them on `order_ref`, not operation id.
 
 ## What still needs sandboxes
 

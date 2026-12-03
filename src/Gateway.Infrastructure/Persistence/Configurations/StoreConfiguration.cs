@@ -26,6 +26,7 @@ public sealed class StoreConfiguration : IEntityTypeConfiguration<Store>
         builder.Property(s => s.DefaultDeviceFunctions)
             .HasConversion<int>()
             .HasDefaultValue(DeviceFunctionSets.KitchenStatusOfRecord);
+        builder.Property(s => s.AutoAcceptOrders).HasDefaultValue(true);
         builder.HasIndex(s => s.GroupId);
     }
 }

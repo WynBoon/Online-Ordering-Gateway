@@ -15,158 +15,234 @@
 
 <PageTitle>Command Centre</PageTitle>
 
-@* The home screen is a command centre, not a tile dashboard — exception-first,
-   not volume-first (UI-ARCHITECTURE.md, "Decided"). Fleet status grid, live
-   ticker, exceptions sorted to the top, rolling KPIs with trend. *@
+@* Exception-first, not volume-first (UI-ARCHITECTURE.md "Decided"; UX-REVIEW.md items
+   1, 2, 10, 11). What needs a person sits on top with a reason and a next step; normal
+   traffic recedes into the feed. *@
 
-<div class="d-flex justify-space-between align-center mb-2 flex-wrap gap-2">
-    <MudText Typo="Typo.h4">Command Centre</MudText>
-    <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="RefreshHealthAsync" Disabled="_healthLoading">
-        Refresh health
-    </MudButton>
+<div class="d-flex justify-space-between align-center mb-3 flex-wrap gap-2">
+    <div>
+        <MudText Typo="Typo.h5">Command centre</MudText>
+        <MudText Typo="Typo.caption" Class="mud-text-secondary">Times are each store's local time (@PortalFormat.ZoneLabel(_defaultZone, DateTimeOffset.UtcNow) for South African stores)</MudText>
+    </div>
+    <div class="d-flex align-center flex-wrap gap-1">
+        @if (_healthLoading && _health.Count == 0)
+        {
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">Checking dependencies…</MudText>
+        }
+        @foreach (var item in _health)
+        {
+            <MudTooltip Text="@(item.Detail ?? item.Name)">
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@HealthColor(item.Status)" Icon="@HealthIcon(item.Status)" Class="ma-0">
+                    @item.Name@(item.Status == PlatformHealthStatus.Ok ? "" : $": {item.Status}")
+                </MudChip>
+            </MudTooltip>
+        }
+        @if (_healthCheckedUtc is { } checkedAt)
+        {
+            <MudText Typo="Typo.caption" Class="mud-text-secondary ml-1">checked @PortalFormat.Time(checkedAt, _defaultZone)</MudText>
+        }
+        <MudIconButton Icon="@Icons.Material.Outlined.Refresh" Size="Size.Small" aria-label="Refresh health" OnClick="RefreshHealthAsync" Disabled="_healthLoading" />
+    </div>
 </div>
 
-<MudPaper Class="pa-3 mb-4" Elevation="1">
-    <MudText Typo="Typo.subtitle2" Class="mb-2">Platform health</MudText>
-    @if (_healthLoading && _health.Count == 0)
-    {
-        <MudText Typo="Typo.body2" Color="Color.Secondary">Checking dependencies…</MudText>
-    }
-    else
-    {
-        <MudStack Row="true" Spacing="2" Class="flex-wrap">
-            @foreach (var item in _health)
-            {
-                <MudTooltip Text="@(item.Detail ?? item.Name)">
-                    <MudChip T="string" Size="Size.Small" Color="@HealthColor(item.Status)" Icon="@HealthIcon(item.Status)">
-                        @item.Name: @item.Status
-                    </MudChip>
-                </MudTooltip>
-            }
-        </MudStack>
-    }
-</MudPaper>
-
-<MudGrid>
-    <MudItem xs="12" md="3">
-        <MudPaper Class="pa-4" Elevation="2">
-            <MudText Typo="Typo.subtitle2">Orders today</MudText>
-            <MudText Typo="Typo.h4">@_ordersToday</MudText>
+<MudGrid Spacing="2" Class="mb-3">
+    <MudItem xs="6" md="3">
+        <MudPaper Class="pa-3" Elevation="0" Outlined="true">
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">Orders today</MudText>
+            <MudText Typo="Typo.h5">@_ordersToday</MudText>
         </MudPaper>
     </MudItem>
-    <MudItem xs="12" md="3">
-        <MudPaper Class="pa-4" Elevation="2">
-            <MudText Typo="Typo.subtitle2">Success rate (1h)</MudText>
-            <MudText Typo="Typo.h4">@(_successRateLastHour is null ? "—" : $"{_successRateLastHour:P0}")</MudText>
+    <MudItem xs="6" md="3">
+        <MudPaper Class="pa-3" Elevation="0" Outlined="true">
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">Reached the POS (last hour)</MudText>
+            <MudText Typo="Typo.h5">@(_successRateLastHour is null ? "No orders" : $"{_successRateLastHour:P0}")</MudText>
         </MudPaper>
     </MudItem>
-    <MudItem xs="12" md="3">
-        <MudPaper Class="pa-4" Elevation="2">
-            <MudText Typo="Typo.subtitle2">Stores needing attention</MudText>
-            <MudText Typo="Typo.h4" Color="@(_attentionStores.Count > 0 ? Color.Error : Color.Success)">@_attentionStores.Count</MudText>
+    <MudItem xs="6" md="3">
+        <MudPaper Class="pa-3" Elevation="0" Outlined="true">
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">Accepted → ready (median today)</MudText>
+            <MudText Typo="Typo.h5">@(_medianAcceptToReady is { } m ? PortalFormat.Duration(m) : "—")</MudText>
         </MudPaper>
     </MudItem>
-    <MudItem xs="12" md="3">
-        <MudPaper Class="pa-4" Elevation="2">
-            <MudText Typo="Typo.subtitle2">Active stores</MudText>
-            <MudText Typo="Typo.h4">@_stores.Count(s => s.State == StoreState.Active) / @_stores.Count</MudText>
+    <MudItem xs="6" md="3">
+        <MudPaper Class="pa-3" Elevation="0" Outlined="true">
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">Needs action</MudText>
+            <MudText Typo="Typo.h5" Color="@(_actions.Count > 0 ? Color.Warning : Color.Default)">@_actions.Count</MudText>
         </MudPaper>
     </MudItem>
 </MudGrid>
 
-@if (_attentionStores.Count > 0)
-{
-    <MudAlert Severity="Severity.Warning" Class="mt-4">
-        Needs attention: @string.Join(", ", _attentionStores.Select(s => s.Name))
-    </MudAlert>
-}
-
-<MudText Typo="Typo.h6" Class="mt-6 mb-2">Fleet</MudText>
-<MudGrid>
-    @foreach (var store in _stores.OrderBy(FleetSortKey))
+<MudPaper Class="pa-3 mb-3" Elevation="0" Outlined="true">
+    <div class="d-flex justify-space-between align-center">
+        <MudText Typo="Typo.subtitle1">Needs action</MudText>
+        <MudText Typo="Typo.caption" Class="mud-text-secondary">oldest first</MudText>
+    </div>
+    @if (_actions.Count == 0)
     {
-        <MudItem xs="12" sm="6" md="3">
-            <MudPaper Class="pa-3" Elevation="1" Style="@($"border-left: 6px solid {StateColorHex(store.State)}; cursor: pointer")"
+        <div class="d-flex align-center gap-2 py-2">
+            <MudIcon Icon="@Icons.Material.Outlined.CheckCircle" Color="Color.Success" Size="Size.Small" />
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">Nothing needs you right now.</MudText>
+        </div>
+    }
+    @foreach (var action in _actions)
+    {
+        <div class="d-flex align-center gap-3 py-2" style="border-top: 1px solid var(--mud-palette-lines-default)">
+            <MudIcon Icon="@ToneStyle.Icon(action.Tone)" Color="@ToneStyle.Color(action.Tone)" />
+            <div style="flex: 1; min-width: 0">
+                <MudText Typo="Typo.body2">
+                    <b>@action.Subject</b>@(string.IsNullOrEmpty(action.StoreName) ? "" : $" · {action.StoreName}") · <span class="mud-text-secondary">@action.What, @PortalFormat.Age(action.SinceUtc, DateTimeOffset.UtcNow)</span>
+                </MudText>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">@action.NextStep</MudText>
+            </div>
+            <MudButton Variant="Variant.Outlined" Size="Size.Small" Href="@action.Href">@action.Button</MudButton>
+        </div>
+    }
+</MudPaper>
+
+<MudText Typo="Typo.subtitle1" Class="mb-2">Stores</MudText>
+<MudGrid Spacing="2" Class="mb-3">
+    @foreach (var store in _stores.OrderBy(FleetSortKey).ThenBy(s => s.Name))
+    {
+        var facts = _fleet.GetValueOrDefault(store.Id);
+        <MudItem xs="12" sm="6" md="4" lg="3">
+            <MudPaper Class="pa-3" Elevation="0" Outlined="true"
+                      Style="@($"border-left: 4px solid {ToneStyle.StoreStateBorder(store.State)}; border-radius: 0; cursor: pointer; height: 100%")"
                       @onclick="@(() => Nav.NavigateTo($"/stores/{store.Id}"))">
-                <MudText Typo="Typo.subtitle1">@store.Name</MudText>
-                <MudChip T="string" Size="Size.Small" Color="@StateColor(store.State)">@store.State</MudChip>
+                <div class="d-flex justify-space-between align-center gap-2">
+                    <MudText Typo="Typo.subtitle2">@store.Name</MudText>
+                    <MudChip T="string" Size="Size.Small" Color="@ToneStyle.StoreStateColor(store.State)" Class="ma-0">@StoreStateLabel(store)</MudChip>
+                </div>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary d-block">@(facts?.PosSummary ?? "…")</MudText>
+                @if (facts is not null)
+                {
+                    <MudText Typo="Typo.caption" Class="d-block">
+                        @facts.OrdersToday @(facts.OrdersToday == 1 ? "order" : "orders") today · @(facts.LastOrderUtc is { } last ? $"last {PortalFormat.Age(last, DateTimeOffset.UtcNow)}" : "no orders yet")
+                    </MudText>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary d-block">
+                        @if (facts.TillVerified)
+                        {
+                            <MudIcon Icon="@Icons.Material.Outlined.Verified" Size="Size.Small" Color="Color.Success" Style="vertical-align: -4px" />
+                            <text> Till verified</text>
+                        }
+                        else if (facts.IsPilot)
+                        {
+                            <text>Till not verified yet</text>
+                        }
+                        @if (facts.MedianAcceptToReady is { } med)
+                        {
+                            <text> · ready in @PortalFormat.Duration(med)</text>
+                        }
+                    </MudText>
+                }
             </MudPaper>
         </MudItem>
     }
 </MudGrid>
 
-<MudText Typo="Typo.h6" Class="mt-6 mb-2">Live feed</MudText>
-<MudPaper Class="pa-3" Elevation="1" Style="max-height: 320px; overflow-y: auto;">
-    @if (_liveEvents.Count == 0)
+<MudPaper Class="pa-3 mb-3" Elevation="0" Outlined="true">
+    <div class="d-flex justify-space-between align-center flex-wrap gap-2 mb-1">
+        <MudText Typo="Typo.subtitle1">Live feed</MudText>
+        <div class="d-flex align-center flex-wrap gap-2">
+            <MudSelect T="Guid?" @bind-Value="_feedStore" Dense="true" Margin="Margin.Dense" Variant="Variant.Outlined" Style="min-width: 160px" Label="Store">
+                <MudSelectItem T="Guid?" Value="@((Guid?)null)">All stores</MudSelectItem>
+                @foreach (var s in _stores)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)s.Id)">@s.Name</MudSelectItem>
+                }
+            </MudSelect>
+            <MudSwitch T="bool" @bind-Value="_problemsOnly" Color="Color.Warning" Label="Problems only" Class="ma-0" />
+            <MudButton Variant="Variant.Outlined" Size="Size.Small"
+                       StartIcon="@(_paused ? Icons.Material.Outlined.PlayArrow : Icons.Material.Outlined.Pause)"
+                       OnClick="TogglePause">
+                @(_paused ? $"Resume ({_pendingWhilePaused} new)" : "Pause")
+            </MudButton>
+        </div>
+    </div>
+    @{ var feed = FeedRows().ToList(); }
+    @if (feed.Count == 0)
     {
-        <MudText Typo="Typo.body2" Color="Color.Secondary">No activity yet.</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary py-2">No activity in this view yet.</MudText>
     }
-    else
+    @foreach (var (evt, view) in feed)
     {
-        @foreach (var evt in _liveEvents)
-        {
-            <div class="d-flex justify-space-between py-1 align-center" style="cursor: pointer"
-                 @onclick="@(() => Nav.NavigateTo($"/orders/{Uri.EscapeDataString(evt.OrderRef)}"))">
-                <MudText Typo="Typo.body2">
-                    @evt.EventTimeUtc.ToLocalTime().ToString("T")
-                    — @StoreName(evt.StoreId)
-                    — @evt.OrderRef
-                    — @evt.EventType
-                    @if (!string.IsNullOrWhiteSpace(evt.Detail))
-                    {
-                        <text> · @Truncate(evt.Detail, 80)</text>
-                    }
-                </MudText>
-                <MudChip T="string" Size="Size.Small" Color="@(IsSuccess(evt) ? Color.Success : Color.Error)">
-                    @(evt.Status?.ToString() ?? evt.Outcome ?? "—")
-                </MudChip>
-            </div>
-        }
+        <div class="feed-row" @onclick="@(() => Nav.NavigateTo($"/orders/{Uri.EscapeDataString(evt.OrderRef)}"))">
+            <MudText Typo="Typo.body2">@PortalFormat.Short(evt.EventTimeUtc, ZoneFor(evt.StoreId), DateTimeOffset.UtcNow)</MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary" Style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">@StoreName(evt.StoreId)</MudText>
+            <MudText Typo="Typo.body2" Style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">@evt.OrderRef</MudText>
+            <MudText Typo="Typo.body2" Style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap" title="@view.Hint">@view.Title</MudText>
+            <MudChip T="string" Size="Size.Small" Color="@ToneStyle.Color(view.Tone)" Class="ma-0">@view.Label</MudChip>
+        </div>
     }
 </MudPaper>
 
-<MudText Typo="Typo.h6" Class="mt-6 mb-2">Recent orders</MudText>
-<MudTable Items="_recentOrders" Hover="true" Dense="true">
+<MudText Typo="Typo.subtitle1" Class="mb-2">Recent orders</MudText>
+<MudTable Items="_recentOrders" Hover="true" Dense="true" Elevation="0" Outlined="true"
+          OnRowClick="@((TableRowClickEventArgs<CanonicalOrder> e) => Nav.NavigateTo($"/orders/{Uri.EscapeDataString(e.Item!.OrderRef)}"))"
+          RowStyle="cursor: pointer">
     <HeaderContent>
-        <MudTh>Order ref</MudTh>
+        <MudTh>Placed</MudTh>
+        <MudTh>Order</MudTh>
         <MudTh>Store</MudTh>
         <MudTh>Status</MudTh>
-        <MudTh>POS id</MudTh>
-        <MudTh>Placed</MudTh>
+        <MudTh Style="text-align: right">Total</MudTh>
     </HeaderContent>
     <RowTemplate>
-        <MudTd DataLabel="Order ref">
-            <MudLink Href="@($"/orders/{Uri.EscapeDataString(context.OrderRef)}")">@context.OrderRef</MudLink>
-        </MudTd>
+        <MudTd DataLabel="Placed">@PortalFormat.Short(context.PlacedAtUtc, ZoneFor(context.StoreId), DateTimeOffset.UtcNow)</MudTd>
+        <MudTd DataLabel="Order">@context.OrderRef</MudTd>
         <MudTd DataLabel="Store">@StoreName(context.StoreId)</MudTd>
-        <MudTd DataLabel="Status">@context.Status</MudTd>
-        <MudTd DataLabel="POS id">@(context.PosOrderId ?? "—")</MudTd>
-        <MudTd DataLabel="Placed">@context.PlacedAtUtc.ToLocalTime().ToString("g")</MudTd>
+        <MudTd DataLabel="Status">
+            <MudChip T="string" Size="Size.Small" Color="@ToneStyle.Color(EventPresentation.StatusTone(context.Status))" Class="ma-0">@context.Status</MudChip>
+        </MudTd>
+        <MudTd DataLabel="Total" Style="text-align: right">@PortalFormat.Money(context.TotalCents, context.Currency)</MudTd>
     </RowTemplate>
 </MudTable>
 
 @code {
+    /// <summary>A Pilot order accepted this long ago with no word from the till is worth a look.</summary>
+    private static readonly TimeSpan NoTillWordAfter = TimeSpan.FromMinutes(10);
+
+    private sealed record ActionItem(string Subject, string StoreName, string What, string NextStep,
+        DateTimeOffset SinceUtc, Tone Tone, string Href, string Button);
+
+    private sealed record FleetFacts(string PosSummary, bool IsPilot, int OrdersToday, DateTimeOffset? LastOrderUtc,
+        bool TillVerified, TimeSpan? MedianAcceptToReady, IReadOnlyList<TimeSpan> AcceptToReadyToday);
+
     private List<Store> _stores = [];
-    private List<Store> _attentionStores = [];
+    private readonly Dictionary<Guid, PosConnection?> _pos = [];
+    private readonly Dictionary<Guid, FleetFacts> _fleet = [];
     private readonly List<OrderEvent> _liveEvents = [];
     private readonly HashSet<string> _seenEventIds = new(StringComparer.Ordinal);
     private List<CanonicalOrder> _recentOrders = [];
+    private List<ActionItem> _actions = [];
     private int _ordersToday;
     private double? _successRateLastHour;
+    private TimeSpan? _medianAcceptToReady;
     private IReadOnlyList<PlatformHealthItem> _health = [];
+    private DateTimeOffset? _healthCheckedUtc;
     private bool _healthLoading;
     private CancellationTokenSource? _pollCts;
+    private readonly TimeZoneInfo _defaultZone = PortalFormat.Zone("Africa/Johannesburg");
+
+    private Guid? _feedStore;
+    private bool _problemsOnly;
+    private bool _paused;
+    private int _pendingWhilePaused;
+    private List<OrderEvent> _frozenFeed = [];
 
     protected override async Task OnInitializedAsync()
     {
         _stores = (await StoreRepository.GetAllAsync(CancellationToken.None)).ToList();
-        _attentionStores = _stores.Where(s => s.State == StoreState.Paused).ToList();
+        foreach (var store in _stores)
+        {
+            _pos[store.Id] = await StoreRepository.GetPosConnectionAsync(store.Id, CancellationToken.None);
+        }
 
         await RefreshBoardAsync();
+        await RefreshFleetAsync();
 
         LiveFeed.OrderEventReceived += OnLiveEventAsync;
         _pollCts = new CancellationTokenSource();
-        _ = PollBoardAsync(_pollCts.Token);
+        _ = PollAsync(_pollCts.Token);
 
         _ = LoadHealthAsync(forceRefresh: false);
     }
@@ -178,6 +254,7 @@
         try
         {
             _health = await PlatformHealth.GetAsync(forceRefresh, CancellationToken.None);
+            _healthCheckedUtc = DateTimeOffset.UtcNow;
         }
         finally
         {
@@ -197,30 +274,28 @@
                 return;
             }
 
-            ApplyStatusToRecent(evt);
-
-            if (evt.EventTimeUtc.Date == DateTimeOffset.UtcNow.Date
-                && string.Equals(evt.EventType, "order.status_changed", StringComparison.Ordinal)
-                && string.Equals(evt.Outcome, "success", StringComparison.OrdinalIgnoreCase))
+            if (evt.Status is { } status && _recentOrders.FirstOrDefault(o => o.OrderRef == evt.OrderRef) is { } order)
             {
-                if (_recentOrders.All(o => o.OrderRef != evt.OrderRef))
-                {
-                    _ordersToday++;
-                }
+                order.Status = status;
             }
 
             StateHasChanged();
         });
     }
 
-    private async Task PollBoardAsync(CancellationToken ct)
+    private async Task PollAsync(CancellationToken ct)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        var tick = 0;
         try
         {
             while (await timer.WaitForNextTickAsync(ct))
             {
                 await RefreshBoardAsync();
+                if (++tick % 6 == 0)
+                {
+                    await RefreshFleetAsync();
+                }
             }
         }
         catch (OperationCanceledException)
@@ -230,10 +305,11 @@
 
     private async Task RefreshBoardAsync()
     {
-        var events = await OrderRepository.GetRecentEventsAsync(50, CancellationToken.None);
+        var events = await OrderRepository.GetRecentEventsAsync(80, CancellationToken.None);
         var orders = (await OrderRepository.GetRecentOrdersAsync(25, CancellationToken.None)).ToList();
         var today = await OrderRepository.CountOrdersTodayAsync(CancellationToken.None);
         var rate = await OrderRepository.GetSuccessRateLastHourAsync(CancellationToken.None);
+        var actions = await BuildActionsAsync(orders, events);
 
         await InvokeAsync(() =>
         {
@@ -245,21 +321,142 @@
             _recentOrders = orders;
             _ordersToday = today;
             _successRateLastHour = rate;
+            _actions = actions;
             StateHasChanged();
         });
     }
 
-    private void ApplyStatusToRecent(OrderEvent evt)
+    /// <summary>Per-store facts for the tiles; every 30 s, not every poll.</summary>
+    private async Task RefreshFleetAsync()
     {
-        if (evt.Status is not { } status)
+        var now = DateTimeOffset.UtcNow;
+        var allDurations = new List<TimeSpan>();
+        foreach (var store in _stores)
         {
-            return;
+            var zone = PortalFormat.Zone(store.Timezone);
+            var localToday = PortalFormat.ToZone(now, zone).Date;
+            var orders = await OrderRepository.GetRecentOrdersByStoreAsync(store.Id, 100, CancellationToken.None);
+            var events = await OrderRepository.GetRecentEventsByStoreAsync(store.Id, 200, CancellationToken.None);
+            var pos = _pos.GetValueOrDefault(store.Id);
+
+            var tillVerified = events.Any(e => e.EventType == "pilot.callback"
+                && EventPresentation.Field(EventPresentation.ParseDetail(e.Detail).Fields, "status") is { } s
+                && s.ToLowerInvariant() is "accepted" or "ready" or "collected");
+
+            var durations = events
+                .Where(e => e.EventType == "order.status_changed" && PortalFormat.ToZone(e.EventTimeUtc, zone).Date == localToday)
+                .GroupBy(e => e.OrderRef)
+                .Select(g => (
+                    Accepted: g.Where(e => e.Status == OrderStatus.Accepted).Select(e => (DateTimeOffset?)e.EventTimeUtc).Min(),
+                    Ready: g.Where(e => e.Status == OrderStatus.Ready).Select(e => (DateTimeOffset?)e.EventTimeUtc).Min()))
+                .Where(p => p.Accepted is not null && p.Ready is not null && p.Ready > p.Accepted)
+                .Select(p => p.Ready!.Value - p.Accepted!.Value)
+                .ToList();
+            allDurations.AddRange(durations);
+
+            var ids = pos?.ExternalNodeId is null ? "" : $" · {pos.ExternalNodeId}/{pos.ExternalLocationId}";
+            _fleet[store.Id] = new FleetFacts(
+                ToneStyle.PosLabel(pos?.PosType) + ids,
+                pos?.PosType is PosType.Pilot or PosType.PilotLive,
+                orders.Count(o => PortalFormat.ToZone(o.PlacedAtUtc, zone).Date == localToday),
+                orders.Count == 0 ? null : orders.Max(o => o.PlacedAtUtc),
+                tillVerified,
+                Median(durations),
+                durations);
         }
 
-        var order = _recentOrders.FirstOrDefault(o => o.OrderRef == evt.OrderRef);
-        if (order is not null)
+        _medianAcceptToReady = Median(allDurations);
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task<List<ActionItem>> BuildActionsAsync(List<CanonicalOrder> orders, IReadOnlyList<OrderEvent> events)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var items = new List<ActionItem>();
+
+        foreach (var store in _stores.Where(s => s.State == StoreState.Paused))
         {
-            order.Status = status;
+            items.Add(new ActionItem(store.Name, "", "orders paused", store.StateChangeReason is { Length: > 0 } reason
+                    ? $"Reason: {reason}. Resume on the store page when it's ready."
+                    : "Resume on the store page when the store is ready.",
+                store.StateChangedAtUtc ?? now, Tone.Attention, $"/stores/{store.Id}", "Open store"));
+        }
+
+        foreach (var order in orders.Where(o => o.Status == OrderStatus.Received))
+        {
+            items.Add(new ActionItem(order.OrderRef, StoreName(order.StoreId), "waiting for staff to accept",
+                "Manual-accept store: the till only gets it after Accept.", order.PlacedAtUtc, Tone.Attention,
+                OrderHref(order.OrderRef), "Open order"));
+        }
+
+        // Orders whose latest event is a failure (injection failed, unknown Pilot status...).
+        foreach (var group in events.GroupBy(e => e.OrderRef))
+        {
+            var latest = group.OrderBy(e => e.EventTimeUtc).Last();
+            var view = EventPresentation.Describe(latest);
+            if (view.IsProblem && items.All(i => i.Subject != latest.OrderRef))
+            {
+                items.Add(new ActionItem(latest.OrderRef, StoreName(latest.StoreId), view.Title.ToLowerInvariant(),
+                    view.Hint ?? "Open the order for details.", latest.EventTimeUtc, Tone.Problem,
+                    OrderHref(latest.OrderRef), "Open order"));
+            }
+        }
+
+        // Pilot orders sent to the till a while ago with no callback at all: the till may
+        // not be able to open them (the Fire & Oak "Vendor ID out of range" case).
+        foreach (var order in orders.Where(o => o.Status == OrderStatus.Accepted
+                     && now - o.PlacedAtUtc > NoTillWordAfter
+                     && now - o.PlacedAtUtc < TimeSpan.FromHours(12)
+                     && _pos.GetValueOrDefault(o.StoreId)?.PosType is PosType.Pilot or PosType.PilotLive))
+        {
+            var orderEvents = await OrderRepository.GetEventsByOrderRefAsync(order.OrderRef, CancellationToken.None);
+            var tillSpoke = orderEvents.Any(e => e.EventType == "pilot.callback"
+                && EventPresentation.Field(EventPresentation.ParseDetail(e.Detail).Fields, "status") is { } s
+                && !string.Equals(s, "Received", StringComparison.OrdinalIgnoreCase));
+            if (!tillSpoke && items.All(i => i.Subject != order.OrderRef))
+            {
+                var sentAt = orderEvents.FirstOrDefault(e => e.Status == OrderStatus.Accepted)?.EventTimeUtc ?? order.PlacedAtUtc;
+                items.Add(new ActionItem(order.OrderRef, StoreName(order.StoreId), "sent to the till, staff haven't opened it",
+                    "Check the order opens on the till, or call the store.", sentAt, Tone.Attention,
+                    OrderHref(order.OrderRef), "Open order"));
+            }
+        }
+
+        return items.OrderBy(i => i.SinceUtc).ToList();
+    }
+
+    private IEnumerable<(OrderEvent Evt, EventView View)> FeedRows()
+    {
+        var source = _paused ? _frozenFeed : _liveEvents;
+        foreach (var evt in source)
+        {
+            if (_feedStore is { } storeId && evt.StoreId != storeId)
+            {
+                continue;
+            }
+
+            var view = EventPresentation.Describe(evt);
+            if (view.IsFilledInStep)
+            {
+                continue; // shown as part of the Ready row on the order page
+            }
+
+            if (_problemsOnly && view.Tone is not (Tone.Problem or Tone.Attention))
+            {
+                continue;
+            }
+
+            yield return (evt, view);
+        }
+    }
+
+    private void TogglePause()
+    {
+        _paused = !_paused;
+        _pendingWhilePaused = 0;
+        if (_paused)
+        {
+            _frozenFeed = [.. _liveEvents];
         }
     }
 
@@ -270,25 +467,51 @@
             return false;
         }
 
-        _liveEvents.Insert(0, evt);
-        if (_liveEvents.Count > 50)
+        // Keep newest first even when a late event arrives out of order.
+        var index = _liveEvents.FindIndex(e => e.EventTimeUtc < evt.EventTimeUtc);
+        _liveEvents.Insert(index < 0 ? _liveEvents.Count : index, evt);
+        if (_liveEvents.Count > 80)
         {
             var removed = _liveEvents[^1];
             _liveEvents.RemoveAt(_liveEvents.Count - 1);
             _seenEventIds.Remove(removed.EventId);
         }
 
+        if (_paused)
+        {
+            _pendingWhilePaused++;
+        }
+
         return true;
     }
+
+    private static TimeSpan? Median(IReadOnlyList<TimeSpan> values)
+    {
+        if (values.Count == 0)
+        {
+            return null;
+        }
+
+        var sorted = values.OrderBy(v => v).ToList();
+        var mid = sorted.Count / 2;
+        return sorted.Count % 2 == 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+    }
+
+    private static string OrderHref(string orderRef) => $"/orders/{Uri.EscapeDataString(orderRef)}";
 
     private string StoreName(Guid storeId) =>
         _stores.FirstOrDefault(s => s.Id == storeId)?.Name ?? storeId.ToString()[..8];
 
-    private static bool IsSuccess(OrderEvent evt) =>
-        string.Equals(evt.Outcome, "success", StringComparison.OrdinalIgnoreCase);
+    private TimeZoneInfo ZoneFor(Guid storeId) =>
+        PortalFormat.Zone(_stores.FirstOrDefault(s => s.Id == storeId)?.Timezone ?? "Africa/Johannesburg");
 
-    private static string Truncate(string value, int max) =>
-        value.Length <= max ? value : value[..max] + "…";
+    private static string StoreStateLabel(Store store) => store.State switch
+    {
+        StoreState.Active => "Open",
+        StoreState.Paused => "Paused",
+        StoreState.Draft => "Draft",
+        _ => store.State.ToString()
+    };
 
     private static Color HealthColor(PlatformHealthStatus status) => status switch
     {
@@ -300,10 +523,10 @@
 
     private static string HealthIcon(PlatformHealthStatus status) => status switch
     {
-        PlatformHealthStatus.Ok => Icons.Material.Filled.CheckCircle,
-        PlatformHealthStatus.Degraded => Icons.Material.Filled.Warning,
-        PlatformHealthStatus.Fail => Icons.Material.Filled.Error,
-        _ => Icons.Material.Filled.HelpOutline
+        PlatformHealthStatus.Ok => Icons.Material.Outlined.CheckCircle,
+        PlatformHealthStatus.Degraded => Icons.Material.Outlined.Warning,
+        PlatformHealthStatus.Fail => Icons.Material.Outlined.ErrorOutline,
+        _ => Icons.Material.Outlined.HelpOutline
     };
 
     private static int FleetSortKey(Store s) => s.State switch
@@ -313,24 +536,6 @@
         StoreState.Active => 2,
         StoreState.Deactivated => 3,
         _ => 4
-    };
-
-    private static Color StateColor(StoreState state) => state switch
-    {
-        StoreState.Active => Color.Success,
-        StoreState.Paused => Color.Error,
-        StoreState.Draft => Color.Default,
-        StoreState.Deactivated => Color.Dark,
-        _ => Color.Default
-    };
-
-    private static string StateColorHex(StoreState state) => state switch
-    {
-        StoreState.Active => "var(--mud-palette-success)",
-        StoreState.Paused => "var(--mud-palette-error)",
-        StoreState.Draft => "var(--mud-palette-grey-500)",
-        StoreState.Deactivated => "var(--mud-palette-dark)",
-        _ => "transparent"
     };
 
     public void Dispose()

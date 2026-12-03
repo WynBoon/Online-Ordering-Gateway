@@ -79,6 +79,9 @@ public partial class BoardPage : ContentPage
     private async void OnRefreshClicked(object? sender, EventArgs e) =>
         await LoadBoardAsync(showBusy: true);
 
+    private async void OnOutOfStockClicked(object? sender, EventArgs e) =>
+        await Shell.Current.GoToAsync("oos");
+
     private async void OnUnpairClicked(object? sender, EventArgs e)
     {
         await _vm.UnpairAsync();

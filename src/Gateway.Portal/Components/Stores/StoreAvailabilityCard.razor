@@ -1,0 +1,88 @@
+@using Gateway.Application.UseCases
+@using Gateway.Domain.Tenancy
+@using Gateway.Portal.Services
+@inject ItemAvailabilityUseCase Availability
+@inject ISnackbar Snackbar
+@inject PortalDbGate DbGate
+
+<MudPaper Class="pa-4 mt-4" Elevation="1">
+    <MudText Typo="Typo.h6" Class="mb-2">Out of stock (86)</MudText>
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+        Gateway overlay only — the till menu is unchanged. Harmony <code>GET /menu</code> omits these PLUs.
+        Flag from the kitchen tablet; clear here if something was 86'd by mistake.
+    </MudText>
+    @if (_rows.Count == 0)
+    {
+        <MudText Typo="Typo.body2" Color="Color.Secondary">Nothing is 86'd.</MudText>
+    }
+    else
+    {
+        <MudTable Items="_rows" Dense="true" Hover="true">
+            <HeaderContent>
+                <MudTh>Name</MudTh>
+                <MudTh>PLU</MudTh>
+                <MudTh>Until</MudTh>
+                <MudTh></MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Name">@context.Name</MudTd>
+                <MudTd DataLabel="PLU">@context.ExternalProductId</MudTd>
+                <MudTd DataLabel="Until">@(context.UnavailableUntilUtc is { } until ? until.ToLocalTime().ToString("g") : "Until cleared")</MudTd>
+                <MudTd>
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small"
+                               Disabled="_busy" OnClick="@(() => ClearAsync(context))">
+                        Back in stock
+                    </MudButton>
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
+</MudPaper>
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid StoreId { get; set; }
+
+    private List<StoreItemAvailability> _rows = [];
+    private Guid _loadedFor;
+    private bool _busy;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor == StoreId)
+        {
+            return;
+        }
+
+        await ReloadAsync();
+        _loadedFor = StoreId;
+    }
+
+    private async Task ReloadAsync()
+    {
+        _rows = await DbGate.RunAsync(async () =>
+            (await Availability.ListAsync(StoreId, CancellationToken.None)).ToList());
+    }
+
+    private async Task ClearAsync(StoreItemAvailability row)
+    {
+        _busy = true;
+        try
+        {
+            await DbGate.RunAsync(async () =>
+            {
+                await Availability.ClearAsync(StoreId, row.ExternalProductId, CancellationToken.None);
+                _rows = (await Availability.ListAsync(StoreId, CancellationToken.None)).ToList();
+            });
+            Snackbar.Add($"{row.Name} is back in stock on the channel menu.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

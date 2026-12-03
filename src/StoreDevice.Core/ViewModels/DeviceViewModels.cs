@@ -149,6 +149,7 @@ public sealed class BoardViewModel(GatewayDeviceClient client, IDeviceSessionSto
             {
                 Raise(nameof(StoreName));
                 Raise(nameof(DeviceName));
+                Raise(nameof(CanManageAvailability));
             }
         }
     }
@@ -256,6 +257,8 @@ public sealed class BoardViewModel(GatewayDeviceClient client, IDeviceSessionSto
 
     public DeviceFunction Functions => Session?.Functions ?? DeviceFunction.None;
 
+    public bool CanManageAvailability => Functions.HasFlag(DeviceFunction.ManageAvailability);
+
     public bool Can(DeviceFunction flag) => Functions.HasFlag(flag);
 
     public event Func<TicketViewModel, Task>? OpenDetails;
@@ -301,6 +304,18 @@ public sealed class BoardViewModel(GatewayDeviceClient client, IDeviceSessionSto
             }
 
             await client.HeartbeatAsync(ct);
+            var me = await client.MeAsync(ct);
+            if (Session is not null)
+            {
+                Session.Functions = me.Functions;
+                Session.StoreName = me.StoreName;
+                Session.DeviceName = me.DeviceName;
+                await sessions.SaveAsync(Session, ct);
+                Raise(nameof(CanManageAvailability));
+                Raise(nameof(StoreName));
+                Raise(nameof(DeviceName));
+            }
+
             Orders = await client.ListOrdersAsync(ct);
             Offline = false;
             Connection = "Live";
@@ -334,6 +349,10 @@ public sealed class BoardViewModel(GatewayDeviceClient client, IDeviceSessionSto
         {
             switch (ticket.Order.Status)
             {
+                case OrderStatus.Received:
+                    await client.AcceptAsync(ticket.Order.OrderRef, ct);
+                    Snackbar = $"#{ticket.DisplayNumber} sent to till";
+                    break;
                 case OrderStatus.Preparing:
                     await client.MarkReadyAsync(ticket.Order.OrderRef, ct);
                     Snackbar = $"#{ticket.DisplayNumber} ready";
@@ -344,7 +363,7 @@ public sealed class BoardViewModel(GatewayDeviceClient client, IDeviceSessionSto
                     break;
                 default:
                     await client.MarkPreparingAsync(ticket.Order.OrderRef, ct);
-                    Snackbar = $"#{ticket.DisplayNumber} accepted";
+                    Snackbar = $"#{ticket.DisplayNumber} preparing";
                     break;
             }
 
@@ -378,7 +397,7 @@ public sealed class BoardViewModel(GatewayDeviceClient client, IDeviceSessionSto
     private void RebuildColumns()
     {
         var tickets = Orders
-            .Where(o => o.Status is OrderStatus.Accepted or OrderStatus.Preparing or OrderStatus.Ready)
+            .Where(o => o.Status is OrderStatus.Received or OrderStatus.Accepted or OrderStatus.Preparing or OrderStatus.Ready)
             .Select(o => new TicketViewModel(o, Functions, t => RunPrimaryAsync(t), OpenAsync))
             .ToList();
 

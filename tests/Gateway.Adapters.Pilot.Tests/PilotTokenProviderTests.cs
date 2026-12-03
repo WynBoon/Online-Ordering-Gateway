@@ -59,17 +59,43 @@ public class PilotTokenProviderTests
         var provider = new PilotTokenProvider(
             new HttpClient(handler),
             Mock.Of<ISecretResolver>(),
-            Options.Create(new PilotOptions { BaseUrl = "https://pilot-qa.test" }));
+            Options.Create(new PilotOptions { UatBaseUrl = "https://pilot-qa.test", LiveBaseUrl = "https://pilot-live.test" }));
 
-        var probe = await provider.ProbeApiKeyAsync("the-api-key", CancellationToken.None);
+        var probe = await provider.ProbeApiKeyAsync("the-api-key", PosType.Pilot, CancellationToken.None);
 
         Assert.Equal("715", probe.VendorId);
         Assert.Equal("13305", probe.StoreId);
         Assert.True(probe.HasOnlineOrders);
         Assert.Equal("Bearer", probe.TokenType);
-        Assert.Contains("/Authorization/Token", handler.LastRequest?.RequestUri?.ToString());
+        Assert.StartsWith("https://pilot-qa.test/Authorization/Token", handler.LastRequest?.RequestUri?.ToString());
+    }
+
+    [Fact]
+    public async Task Probe_for_live_calls_the_live_host()
+    {
+        var handler = new StubHandler
+        {
+            ResponseJson = """
+                {
+                    "Token": "secret-jwt",
+                    "TokenType": "Bearer",
+                    "VendorId": "1",
+                    "StoreId": "2",
+                    "Permissions": ["OnlineOrders"],
+                    "exp": 1788241725
+                }
+                """
+        };
+        var provider = new PilotTokenProvider(
+            new HttpClient(handler),
+            Mock.Of<ISecretResolver>(),
+            Options.Create(new PilotOptions { UatBaseUrl = "https://pilot-qa.test", LiveBaseUrl = "https://pilot-live.test" }));
+
+        await provider.ProbeApiKeyAsync("live-key", PosType.PilotLive, CancellationToken.None);
+
+        Assert.StartsWith("https://pilot-live.test/Authorization/Token", handler.LastRequest?.RequestUri?.ToString());
         var body = await handler.LastRequest!.Content!.ReadAsStringAsync();
-        Assert.Contains("the-api-key", body);
+        Assert.Contains("live-key", body);
     }
 
     [Fact]
@@ -82,10 +108,10 @@ public class PilotTokenProviderTests
         var provider = new PilotTokenProvider(
             new HttpClient(handler),
             Mock.Of<ISecretResolver>(),
-            Options.Create(new PilotOptions { BaseUrl = "https://pilot-qa.test" }));
+            Options.Create(new PilotOptions { UatBaseUrl = "https://pilot-qa.test" }));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            provider.ProbeApiKeyAsync("the-api-key", CancellationToken.None));
+            provider.ProbeApiKeyAsync("the-api-key", PosType.Pilot, CancellationToken.None));
     }
 
     [Fact]
@@ -95,10 +121,10 @@ public class PilotTokenProviderTests
         var provider = new PilotTokenProvider(
             new HttpClient(handler),
             Mock.Of<ISecretResolver>(),
-            Options.Create(new PilotOptions { BaseUrl = "https://pilot-qa.test" }));
+            Options.Create(new PilotOptions { UatBaseUrl = "https://pilot-qa.test" }));
 
         var ex = await Assert.ThrowsAsync<HttpRequestException>(() =>
-            provider.ProbeApiKeyAsync("the-api-key", CancellationToken.None));
+            provider.ProbeApiKeyAsync("the-api-key", PosType.Pilot, CancellationToken.None));
         Assert.Equal(HttpStatusCode.Unauthorized, ex.StatusCode);
     }
 
@@ -159,5 +185,23 @@ public class PilotPosConfigTests
         PilotPosConfig.ApplyProbe(connection, probe, apiKey: null);
 
         Assert.Equal("stored-key", connection.SecretRef);
+    }
+
+    [Fact]
+    public void ApplyProbe_keeps_pilot_live_when_the_store_already_selected_it()
+    {
+        var connection = new PosConnection { StoreId = Guid.NewGuid(), PosType = PosType.PilotLive, SecretRef = "stored-key" };
+        var probe = new PilotConnectionProbe
+        {
+            VendorId = "9",
+            StoreId = "8",
+            Permissions = ["OnlineOrders"],
+            ExpiresAt = DateTimeOffset.UtcNow
+        };
+
+        PilotPosConfig.ApplyProbe(connection, probe, "live-key");
+
+        Assert.Equal(PosType.PilotLive, connection.PosType);
+        Assert.Equal("live-key", connection.SecretRef);
     }
 }

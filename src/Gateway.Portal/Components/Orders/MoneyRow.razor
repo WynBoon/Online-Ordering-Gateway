@@ -1,0 +1,11 @@
+<div class="d-flex justify-space-between">
+    <MudText Typo="Typo.body2" Class="@(Strong ? "" : "mud-text-secondary")" Style="@(Strong ? "font-weight: 500" : "")">@Label</MudText>
+    <MudText Typo="Typo.body2" Style="@(Strong ? "font-weight: 500" : "")">@PortalFormat.Money(Cents, Currency)</MudText>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public long Cents { get; set; }
+    [Parameter] public string? Currency { get; set; }
+    [Parameter] public bool Strong { get; set; }
+}

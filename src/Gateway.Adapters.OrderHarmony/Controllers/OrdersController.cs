@@ -66,7 +66,38 @@ public sealed class OrdersController(
             await idempotencyStore.RemoveAsync(idempotencyKey, ct);
         }
 
-        var order = MapToCanonical(request, CurrentStoreId);
+        if (!TryMapFulfillment(request.FulfillmentType, out var fulfillment))
+        {
+            return BadRequest(new ErrorEnvelope
+            {
+                Code = ErrorEnvelope.Codes.InvalidPayload,
+                Message = $"Unknown fulfillment_type '{request.FulfillmentType}'.",
+                Retryable = false
+            });
+        }
+
+        if (request.Items is null || request.Items.Count == 0)
+        {
+            return BadRequest(new ErrorEnvelope
+            {
+                Code = ErrorEnvelope.Codes.InvalidPayload,
+                Message = "Order must include at least one item.",
+                Retryable = false
+            });
+        }
+
+        if (fulfillment == FulfillmentType.Delivery
+            && (request.DeliveryAddress is null || string.IsNullOrWhiteSpace(request.DeliveryAddress.Line1)))
+        {
+            return BadRequest(new ErrorEnvelope
+            {
+                Code = ErrorEnvelope.Codes.InvalidPayload,
+                Message = "delivery_address.line1 is required for delivery orders.",
+                Retryable = false
+            });
+        }
+
+        var order = MapToCanonical(request, CurrentStoreId, fulfillment);
         var result = await orderInjection.ExecuteAsync(order, ct);
 
         IActionResult response;
@@ -76,7 +107,7 @@ public sealed class OrdersController(
         if (result.Success)
         {
             statusCode = StatusCodes.Status201Created;
-            body = new OrderInjectionResponse { PosOrderId = result.PosOrderId! };
+            body = new OrderInjectionResponse { PosOrderId = result.PosOrderId };
             response = StatusCode(statusCode, body);
         }
         else
@@ -195,20 +226,36 @@ public sealed class OrdersController(
         return result.Healthy ? Ok(new { status = "ok" }) : StatusCode(StatusCodes.Status503ServiceUnavailable, new { status = "degraded", detail = result.Detail });
     }
 
-    private static CanonicalOrder MapToCanonical(OrderInjectionRequest request, Guid storeId) => new()
+    private static bool TryMapFulfillment(string value, out FulfillmentType fulfillment)
+    {
+        switch (value)
+        {
+            case "delivery":
+                fulfillment = FulfillmentType.Delivery;
+                return true;
+            case "pickup":
+                fulfillment = FulfillmentType.Pickup;
+                return true;
+            case "dine_in":
+                fulfillment = FulfillmentType.DineIn;
+                return true;
+            default:
+                fulfillment = default;
+                return false;
+        }
+    }
+
+    private static CanonicalOrder MapToCanonical(
+        OrderInjectionRequest request,
+        Guid storeId,
+        FulfillmentType fulfillment) => new()
     {
         OrderRef = request.OrderRef,
         DisplayId = request.DisplayId,
         SourceChannel = request.SourceChannel,
         BrandName = request.BrandName,
         StoreId = storeId,
-        FulfillmentType = request.FulfillmentType switch
-        {
-            "delivery" => FulfillmentType.Delivery,
-            "pickup" => FulfillmentType.Pickup,
-            "dine_in" => FulfillmentType.DineIn,
-            _ => throw new ArgumentOutOfRangeException(nameof(request), $"Unknown fulfillment_type '{request.FulfillmentType}'.")
-        },
+        FulfillmentType = fulfillment,
         PlacedAtUtc = request.PlacedAt,
         ScheduledForUtc = request.ScheduledFor,
         Customer = request.Customer is null ? null : new CustomerInfo

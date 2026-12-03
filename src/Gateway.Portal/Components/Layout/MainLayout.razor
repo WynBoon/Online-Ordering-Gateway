@@ -1,22 +1,77 @@
 @inherits LayoutComponentBase
+@inject IJSRuntime JS
 
-<MudThemeProvider />
+<MudThemeProvider @ref="_themeProvider" Theme="PortalTheme.Theme" @bind-IsDarkMode="_isDarkMode" />
 <MudPopoverProvider />
 <MudDialogProvider />
 <MudSnackbarProvider />
 
 <MudLayout>
-    <MudAppBar Elevation="1">
-        <MudIconButton Icon="@Icons.Material.Filled.Dashboard" Color="Color.Inherit" Href="/" Edge="Edge.Start" title="Command centre" />
-        <MudText Typo="Typo.h6">
-            <MudLink Href="/" Color="Color.Inherit" Underline="Underline.None">Order Gateway</MudLink>
-        </MudText>
+    <MudAppBar Elevation="0" Dense="true">
+        <MudIcon Icon="@Icons.Material.Outlined.Hub" Class="mr-2" />
+        <MudLink Href="/" Color="Color.Inherit" Underline="Underline.None" Typo="Typo.h6" Class="mr-6">Order Gateway</MudLink>
+        <MudButton Href="/" Color="Color.Inherit" Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Monitor" Class="mr-1">Command centre</MudButton>
+        <MudButton Href="/stores" Color="Color.Inherit" Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Storefront">Stores</MudButton>
         <MudSpacer />
-        <MudIconButton Icon="@Icons.Material.Filled.Store" Color="Color.Inherit" Href="/stores" title="Stores" />
+        <MudTooltip Text="@(_isDarkMode ? "Switch to light" : "Switch to dark")">
+            <MudIconButton Icon="@(_isDarkMode ? Icons.Material.Outlined.LightMode : Icons.Material.Outlined.DarkMode)"
+                           Color="Color.Inherit" OnClick="ToggleDarkModeAsync" aria-label="Toggle dark mode" />
+        </MudTooltip>
+        <UserAccountMenu />
     </MudAppBar>
     <MudMainContent>
-        <MudContainer MaxWidth="MaxWidth.False" Class="pa-4">
+        <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="pa-4">
             @Body
         </MudContainer>
     </MudMainContent>
 </MudLayout>
+
+@code {
+    private const string StorageKey = "portal-theme";
+
+    private MudThemeProvider? _themeProvider;
+    private bool _isDarkMode;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _themeProvider is null)
+        {
+            return;
+        }
+
+        // A saved choice wins; otherwise follow the operating system (NOC screens run dark).
+        var saved = await ReadSavedAsync();
+        _isDarkMode = saved switch
+        {
+            "dark" => true,
+            "light" => false,
+            _ => await _themeProvider.GetSystemDarkModeAsync()
+        };
+        StateHasChanged();
+    }
+
+    private async Task ToggleDarkModeAsync()
+    {
+        _isDarkMode = !_isDarkMode;
+        try
+        {
+            await JS.InvokeVoidAsync("localStorage.setItem", StorageKey, _isDarkMode ? "dark" : "light");
+        }
+        catch (JSException)
+        {
+            // Storage can be blocked; the toggle still works for this session.
+        }
+    }
+
+    private async Task<string?> ReadSavedAsync()
+    {
+        try
+        {
+            return await JS.InvokeAsync<string?>("localStorage.getItem", StorageKey);
+        }
+        catch (JSException)
+        {
+            return null;
+        }
+    }
+}

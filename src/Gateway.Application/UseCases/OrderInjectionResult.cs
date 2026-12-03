@@ -8,7 +8,7 @@ public sealed class OrderInjectionResult
     public string? ErrorMessage { get; init; }
     public bool Retryable { get; init; }
 
-    public static OrderInjectionResult Ok(string posOrderId) => new() { Success = true, PosOrderId = posOrderId };
+    public static OrderInjectionResult Ok(string? posOrderId = null) => new() { Success = true, PosOrderId = posOrderId };
 
     public static OrderInjectionResult Fail(string errorCode, string errorMessage, bool retryable) => new()
     {

@@ -22,6 +22,10 @@ public sealed class Store
 
     public StoreState State { get; set; } = StoreState.Draft;
 
+    /// <summary>When true, POST /orders injects the POS immediately and webhooks accepted.
+    /// When false, the order waits as Received until staff Accept on the device.</summary>
+    public bool AutoAcceptOrders { get; set; } = true;
+
     public DateTimeOffset CreatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 
     /// <summary>Set when an admin explicitly pauses/unpauses, or the system auto-pauses on repeated failure.</summary>

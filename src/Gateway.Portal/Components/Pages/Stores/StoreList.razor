@@ -3,37 +3,69 @@
 @using Gateway.Application.Repositories
 @using Gateway.Domain.Tenancy
 @inject IStoreRepository StoreRepository
+@inject NavigationManager Nav
 
 <PageTitle>Stores</PageTitle>
 
-<MudButton Variant="Variant.Text" Href="/" StartIcon="@Icons.Material.Filled.ArrowBack">Command centre</MudButton>
-<div class="d-flex justify-space-between align-center mb-4">
-    <MudText Typo="Typo.h4">Stores</MudText>
-    <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/stores/new" StartIcon="@Icons.Material.Filled.Add">
-        Onboard store
-    </MudButton>
+<div class="d-flex justify-space-between align-center mb-3 flex-wrap gap-2">
+    <MudText Typo="Typo.h5">Stores</MudText>
+    <div class="d-flex align-center gap-2">
+        <MudTextField T="string" @bind-Value="_search" Immediate="true" Placeholder="Search stores" Adornment="Adornment.Start"
+                      AdornmentIcon="@Icons.Material.Outlined.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-0" />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/stores/new" StartIcon="@Icons.Material.Filled.Add">
+            Onboard store
+        </MudButton>
+    </div>
 </div>
 
-<MudTable Items="_stores" Hover="true">
+<MudTable Items="Filtered()" Hover="true" Elevation="0" Outlined="true" RowStyle="cursor: pointer"
+          OnRowClick="@((TableRowClickEventArgs<Store> e) => Nav.NavigateTo($"/stores/{e.Item!.Id}"))">
     <HeaderContent>
         <MudTh>Name</MudTh>
         <MudTh>State</MudTh>
+        <MudTh>POS</MudTh>
+        <MudTh>Accept</MudTh>
         <MudTh>Timezone</MudTh>
     </HeaderContent>
     <RowTemplate>
-        <MudTd DataLabel="Name">
-            <MudLink Href="@($"/stores/{context.Id}")">@context.Name</MudLink>
+        <MudTd DataLabel="Name">@context.Name</MudTd>
+        <MudTd DataLabel="State">
+            <MudChip T="string" Size="Size.Small" Color="@ToneStyle.StoreStateColor(context.State)" Class="ma-0">@context.State</MudChip>
         </MudTd>
-        <MudTd DataLabel="State">@context.State</MudTd>
+        <MudTd DataLabel="POS">@PosText(context.Id)</MudTd>
+        <MudTd DataLabel="Accept">@(context.AutoAcceptOrders ? "Auto" : "Manual")</MudTd>
         <MudTd DataLabel="Timezone">@context.Timezone</MudTd>
     </RowTemplate>
 </MudTable>
 
 @code {
     private List<Store> _stores = [];
+    private readonly Dictionary<Guid, PosConnection?> _pos = [];
+    private string? _search;
 
     protected override async Task OnInitializedAsync()
     {
-        _stores = (await StoreRepository.GetAllAsync(CancellationToken.None)).ToList();
+        _stores = (await StoreRepository.GetAllAsync(CancellationToken.None)).OrderBy(s => s.Name).ToList();
+        foreach (var store in _stores)
+        {
+            _pos[store.Id] = await StoreRepository.GetPosConnectionAsync(store.Id, CancellationToken.None);
+        }
+    }
+
+    private IEnumerable<Store> Filtered() =>
+        string.IsNullOrWhiteSpace(_search)
+            ? _stores
+            : _stores.Where(s => s.Name.Contains(_search, StringComparison.OrdinalIgnoreCase));
+
+    private string PosText(Guid storeId)
+    {
+        var pos = _pos.GetValueOrDefault(storeId);
+        if (pos is null)
+        {
+            return "—";
+        }
+
+        var ids = pos.ExternalNodeId is null ? "" : $" · {pos.ExternalNodeId}/{pos.ExternalLocationId}";
+        return ToneStyle.PosLabel(pos.PosType) + ids;
     }
 }

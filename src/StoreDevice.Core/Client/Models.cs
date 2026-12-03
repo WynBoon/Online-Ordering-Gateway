@@ -59,3 +59,19 @@ public sealed record DeviceOrderDto(
     IReadOnlyList<DeviceOrderItemDto> Items);
 
 internal sealed record ErrorBody(string? Error);
+
+public sealed record AvailabilityItemDto(
+    string ExternalProductId,
+    string Name,
+    DateTimeOffset UpdatedAtUtc,
+    DateTimeOffset? UnavailableUntilUtc)
+{
+    public string DetailText => UnavailableUntilUtc is { } until
+        ? $"Until {until.ToLocalTime():HH:mm} · flagged {UpdatedAtUtc.ToLocalTime():HH:mm}"
+        : $"Until I turn it on · flagged {UpdatedAtUtc.ToLocalTime():HH:mm}";
+}
+
+public sealed record MenuSearchHitDto(
+    string ExternalProductId,
+    string Name,
+    bool AlreadyOutOfStock);

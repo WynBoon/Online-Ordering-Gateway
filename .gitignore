@@ -16,3 +16,6 @@ local.settings.json
 
 # Test results
 [Tt]est[Rr]esult*/
+
+# Claude Code personal settings
+.claude/settings.local.json

@@ -150,5 +150,5 @@ public sealed class OrderModifierDto
 public sealed class OrderInjectionResponse
 {
     [JsonPropertyName("pos_order_id")]
-    public required string PosOrderId { get; set; }
+    public string? PosOrderId { get; set; }
 }

@@ -63,7 +63,7 @@ public class PilotMenuAdapterTests
     [Fact]
     public async Task Maps_plu_items_into_categories_and_converts_rands_to_cents()
     {
-        var connection = new PosConnection { StoreId = Guid.NewGuid(), SecretRef = "k" };
+        var connection = new PosConnection { StoreId = Guid.NewGuid(), PosType = Gateway.Domain.Enums.PosType.Pilot, SecretRef = "k" };
         var client = new PilotApiClient(
             new HttpClient(new StubHandler
             {
@@ -80,8 +80,8 @@ public class PilotMenuAdapterTests
             new PilotTokenProvider(
                 new HttpClient(new StubHandler { ResponseJson = """{"Token":"t","exp":9999999999}""" }),
                 Mock.Of<ISecretResolver>(s => s.ResolveAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()) == Task.FromResult("key")),
-                Options.Create(new PilotOptions { BaseUrl = "https://pilot-qa.test" })),
-            Options.Create(new PilotOptions { BaseUrl = "https://pilot-qa.test" }),
+                Options.Create(new PilotOptions { UatBaseUrl = "https://pilot-qa.test", LiveBaseUrl = "https://pilot-live.test" })),
+            Options.Create(new PilotOptions { UatBaseUrl = "https://pilot-qa.test", LiveBaseUrl = "https://pilot-live.test" }),
             NullLogger<PilotApiClient>.Instance);
 
         var menu = await new PilotMenuAdapter(client).GetMenuAsync(connection, CancellationToken.None);
@@ -96,7 +96,7 @@ public class PilotMenuAdapterTests
     [Fact]
     public async Task Excludes_top_level_modify_dtab_products()
     {
-        var connection = new PosConnection { StoreId = Guid.NewGuid(), SecretRef = "k" };
+        var connection = new PosConnection { StoreId = Guid.NewGuid(), PosType = Gateway.Domain.Enums.PosType.Pilot, SecretRef = "k" };
         var client = new PilotApiClient(
             new HttpClient(new StubHandler
             {
@@ -114,8 +114,8 @@ public class PilotMenuAdapterTests
             new PilotTokenProvider(
                 new HttpClient(new StubHandler { ResponseJson = """{"Token":"t","exp":9999999999}""" }),
                 Mock.Of<ISecretResolver>(s => s.ResolveAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()) == Task.FromResult("key")),
-                Options.Create(new PilotOptions { BaseUrl = "https://pilot-qa.test" })),
-            Options.Create(new PilotOptions { BaseUrl = "https://pilot-qa.test" }),
+                Options.Create(new PilotOptions { UatBaseUrl = "https://pilot-qa.test", LiveBaseUrl = "https://pilot-live.test" })),
+            Options.Create(new PilotOptions { UatBaseUrl = "https://pilot-qa.test", LiveBaseUrl = "https://pilot-live.test" }),
             NullLogger<PilotApiClient>.Instance);
 
         var menu = await new PilotMenuAdapter(client).GetMenuAsync(connection, CancellationToken.None);

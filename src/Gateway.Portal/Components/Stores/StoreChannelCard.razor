@@ -1,0 +1,121 @@
+@using Gateway.Application.Repositories
+@using Gateway.Domain.Tenancy
+@using Azure.Security.KeyVault.Secrets
+@using Microsoft.Extensions.DependencyInjection
+@using Gateway.Portal.Services
+@inject IStoreRepository StoreRepository
+@inject ISnackbar Snackbar
+@inject IJSRuntime Js
+@inject IServiceProvider Services
+@inject PortalDbGate DbGate
+
+<MudPaper Class="pa-4 mb-4" Elevation="1">
+    <MudText Typo="Typo.h6" Class="mb-2">Channel (Order Harmony)</MudText>
+    @if (_channel is null)
+    {
+        <MudAlert Severity="Severity.Warning">No channel connection on this store.</MudAlert>
+    }
+    else
+    {
+        <MudStack Row="true" AlignItems="AlignItems.End" Class="mb-2">
+            <MudTextField T="string" Label="Location key" Value="_channel.LocationKey" ReadOnly="true" Class="flex-grow-1" />
+            <MudIconButton Icon="@Icons.Material.Filled.ContentCopy" OnClick="CopyKeyAsync" aria-label="Copy location key" />
+        </MudStack>
+        <MudTextField T="string" Label="Webhook URL" @bind-Value="_webhookUrl" Required="true" Class="mb-2" />
+        <MudTextField T="string"
+                      Label="Signing secret (leave blank to keep stored value)"
+                      @bind-Value="_signingSecret"
+                      InputType="InputType.Password"
+                      Class="mb-2" />
+        <MudSwitch T="bool" @bind-Value="_autoAccept" Color="Color.Primary" Label="Auto-accept and send to POS" Class="mb-3" />
+        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-3">
+            Off: orders wait on the tablet until staff Accept. On: inject the till immediately (DC Test / cert).
+            A new signing secret is written to Key Vault when KeyVault:Uri is set; otherwise it is stored as a literal (same as local Pilot keys).
+        </MudText>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync">Save channel</MudButton>
+    }
+</MudPaper>
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid StoreId { get; set; }
+
+    [Parameter]
+    public Store? Store { get; set; }
+
+    private ChannelConnection? _channel;
+    private string _webhookUrl = "";
+    private string _signingSecret = "";
+    private bool _autoAccept = true;
+    private Guid _loadedFor;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor == StoreId && _channel is not null)
+        {
+            if (Store is not null)
+            {
+                _autoAccept = Store.AutoAcceptOrders;
+            }
+
+            return;
+        }
+
+        await DbGate.RunAsync(async () =>
+        {
+            _channel = await StoreRepository.GetChannelConnectionAsync(StoreId, CancellationToken.None);
+        });
+        _webhookUrl = _channel?.WebhookUrl ?? "";
+        _signingSecret = "";
+        _autoAccept = Store?.AutoAcceptOrders ?? true;
+        _loadedFor = StoreId;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_channel is null)
+        {
+            return;
+        }
+
+        _channel.WebhookUrl = _webhookUrl.Trim();
+        if (!string.IsNullOrWhiteSpace(_signingSecret))
+        {
+            var kv = Services.GetService<SecretClient>();
+            if (kv is not null)
+            {
+                var name = $"oh-signing-{StoreId:N}";
+                await kv.SetSecretAsync(name, _signingSecret.Trim());
+                _channel.SigningSecretRef = name;
+            }
+            else
+            {
+                _channel.SigningSecretRef = _signingSecret.Trim();
+            }
+        }
+
+        await DbGate.RunAsync(async () =>
+        {
+            await StoreRepository.SaveChannelConnectionAsync(_channel, CancellationToken.None);
+            await StoreRepository.UpdateSettingsAsync(StoreId, _autoAccept, CancellationToken.None);
+        });
+        if (Store is not null)
+        {
+            Store.AutoAcceptOrders = _autoAccept;
+        }
+
+        _signingSecret = "";
+        Snackbar.Add("Channel saved.", Severity.Success);
+    }
+
+    private async Task CopyKeyAsync()
+    {
+        if (_channel is null)
+        {
+            return;
+        }
+
+        await Js.InvokeVoidAsync("navigator.clipboard.writeText", _channel.LocationKey);
+        Snackbar.Add("Location key copied.", Severity.Success);
+    }
+}

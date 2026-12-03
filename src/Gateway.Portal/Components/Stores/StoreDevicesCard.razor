@@ -4,11 +4,13 @@
 @using Gateway.Application.UseCases
 @using Gateway.Domain.Devices
 @using Gateway.Domain.Enums
+@using Gateway.Portal.Services
 @inject DeviceEnrollmentUseCase Enrollment
 @inject IStoreRepository Stores
 @inject IStoreDeviceRepository Devices
 @inject ISnackbar Snackbar
 @inject IDialogService Dialogs
+@inject PortalDbGate DbGate
 
 <MudPaper Class="pa-4 mt-4" Elevation="1">
     <div class="d-flex justify-space-between align-start flex-wrap gap-3 mb-2">
@@ -240,17 +242,20 @@
 
     private async Task ReloadAsync()
     {
-        var store = await Stores.GetByIdAsync(StoreId, CancellationToken.None);
-        if (store is not null)
+        await DbGate.RunAsync(async () =>
         {
-            _defaults = store.DefaultDeviceFunctions;
-        }
+            var store = await Stores.GetByIdAsync(StoreId, CancellationToken.None);
+            if (store is not null)
+            {
+                _defaults = store.DefaultDeviceFunctions;
+            }
 
-        _devices = await Devices.ListByStoreAsync(StoreId, CancellationToken.None);
-        if (_editingId is { } editing && _devices.All(d => d.Id != editing))
-        {
-            _editingId = null;
-        }
+            _devices = await Devices.ListByStoreAsync(StoreId, CancellationToken.None);
+            if (_editingId is { } editing && _devices.All(d => d.Id != editing))
+            {
+                _editingId = null;
+            }
+        });
     }
 
     private void ToggleShowRevoked() => _showRevoked = !_showRevoked;

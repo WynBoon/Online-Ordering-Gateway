@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using Gateway.Application.Diagnostics;
 using System.Text.Json;
 using Gateway.Application.Ports;
 using Gateway.Application.Repositories;
@@ -29,19 +31,34 @@ public sealed class OutboundWebhookDeliveryFunction(
         var orderEvent = JsonSerializer.Deserialize<OrderEvent>(messageBody)
             ?? throw new InvalidOperationException("Outbound webhook message body did not deserialize to an OrderEvent.");
 
+        using var activity = GatewayTelemetry.Start("webhook.deliver", ActivityKind.Client);
+        activity?.SetTag(GatewayTelemetry.Tags.StoreId, orderEvent.StoreId);
+        activity?.SetTag(GatewayTelemetry.Tags.OrderRef, orderEvent.OrderRef);
+        activity?.SetTag(GatewayTelemetry.Tags.EventType, orderEvent.EventType);
+        activity?.SetTag(GatewayTelemetry.Tags.ToStatus, orderEvent.Status?.ToString());
+
         var connection = await storeRepository.GetChannelConnectionAsync(orderEvent.StoreId, ct);
         if (connection is null)
         {
             logger.LogError("No ChannelConnection for store {StoreId} — dropping webhook for {OrderRef}", orderEvent.StoreId, orderEvent.OrderRef);
+            activity.SetOutcome("dropped", "no_channel_connection");
             return; // Nothing to retry towards — this is a data problem, not a transient failure.
         }
 
-        var delivered = await channelGateway.SendStatusWebhookAsync(connection, orderEvent, ct);
+        var delivered = orderEvent.EventType switch
+        {
+            "item.availability_changed" => await channelGateway.SendAvailabilityWebhookAsync(connection, orderEvent, ct),
+            "order.status_changed" => await channelGateway.SendStatusWebhookAsync(connection, orderEvent, ct),
+            _ => true
+        };
         if (!delivered)
         {
+            activity.SetOutcome("failed", "webhook_non_2xx");
             // Throw so the message isn't completed — Service Bus's own delivery-count
             // and lock-duration settings drive the retry cadence from here.
             throw new InvalidOperationException($"Webhook delivery failed for order {orderEvent.OrderRef}.");
         }
+
+        activity.SetOutcome("delivered");
     }
 }

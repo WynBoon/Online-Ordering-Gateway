@@ -8,18 +8,22 @@ namespace Gateway.Adapters.Pilot;
 
 public static class PilotServiceCollectionExtensions
 {
-    /// <summary>Registers the Pilot adapter under the <see cref="PosType.Pilot"/> key —
-    /// resolved at runtime by <c>PosConnection.PosType</c> (ARCHITECTURE.md §3).</summary>
+    /// <summary>Registers the same Pilot adapter for UAT and Live. The store's
+    /// <c>PosType</c> selects <see cref="PilotOptions.UatBaseUrl"/> or
+    /// <see cref="PilotOptions.LiveBaseUrl"/>.</summary>
     public static IServiceCollection AddPilotAdapter(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<PilotOptions>(configuration.GetSection(PilotOptions.SectionName));
         services.AddHttpClient<PilotTokenProvider>();
         services.AddHttpClient<PilotApiClient>();
 
-        services.AddKeyedScoped<IPosOrderAdapter, PilotOrderAdapter>(PosType.Pilot);
-        services.AddKeyedScoped<IPosMenuAdapter, PilotMenuAdapter>(PosType.Pilot);
-        services.AddKeyedScoped<IPosHealthAdapter, PilotHealthAdapter>(PosType.Pilot);
-        services.AddKeyedSingleton<IPosCapabilities, PilotCapabilities>(PosType.Pilot);
+        foreach (var posType in new[] { PosType.Pilot, PosType.PilotLive })
+        {
+            services.AddKeyedScoped<IPosOrderAdapter, PilotOrderAdapter>(posType);
+            services.AddKeyedScoped<IPosMenuAdapter, PilotMenuAdapter>(posType);
+            services.AddKeyedScoped<IPosHealthAdapter, PilotHealthAdapter>(posType);
+            services.AddKeyedSingleton<IPosCapabilities, PilotCapabilities>(posType);
+        }
 
         return services;
     }

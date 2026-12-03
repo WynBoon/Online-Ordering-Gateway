@@ -6,10 +6,12 @@
 @using Gateway.Domain.Orders
 @using Gateway.Domain.Tenancy
 @using Gateway.Portal.Components.Stores
+@using Gateway.Portal.Services
 @inject IStoreRepository StoreRepository
 @inject IOrderRepository OrderRepository
 @inject NavigationManager Nav
 @inject ISnackbar Snackbar
+@inject PortalDbGate DbGate
 
 <PageTitle>@(_store?.Name ?? "Store")</PageTitle>
 
@@ -30,16 +32,32 @@ else
             <MudText Typo="Typo.h4">@_store.Name</MudText>
             <MudChip T="string" Size="Size.Small" Color="@StateColor(_store.State)" Class="mt-1">@_store.State</MudChip>
         </div>
-        @if (_store.State == StoreState.Draft && CanActivate)
-        {
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ActivateAsync">Activate</MudButton>
-        }
+        <MudStack Row="true" Spacing="2">
+            @if (_store.State == StoreState.Draft && CanActivate)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ActivateAsync">Activate</MudButton>
+            }
+            @if (_store.State == StoreState.Active)
+            {
+                <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="PauseAsync">Pause orders</MudButton>
+            }
+            @if (_store.State == StoreState.Paused)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ResumeAsync">Resume orders</MudButton>
+            }
+        </MudStack>
     </div>
 
+    <StoreChannelCard StoreId="StoreId" Store="_store" />
+
     <MudPaper Class="pa-4" Elevation="1">
-        @if (_pos.PosType == PosType.Pilot)
+        @if (_pos.PosType.IsPilot())
         {
-            <PilotPosConnectionCard Connection="_pos" ProbeSucceeded="OnProbeSucceeded" />
+            <MudSelect T="PosType" Label="Pilot environment" Value="_pos.PosType" ValueChanged="OnPilotEnvironmentChanged" Class="mb-3">
+                <MudSelectItem Value="PosType.Pilot">Pilot UAT</MudSelectItem>
+                <MudSelectItem Value="PosType.PilotLive">Pilot Live</MudSelectItem>
+            </MudSelect>
+            <PilotPosConnectionCard @key="_pos.PosType" Connection="_pos" ProbeSucceeded="OnProbeSucceeded" />
             <MudStack Row="true" Class="mt-4">
                 <MudButton Variant="Variant.Filled"
                            Color="Color.Primary"
@@ -64,6 +82,8 @@ else
     </MudPaper>
 
     <StoreDevicesCard StoreId="StoreId" PosType="_pos.PosType" />
+
+    <StoreAvailabilityCard StoreId="StoreId" />
 
     <MudText Typo="Typo.h6" Class="mt-6 mb-2">Recent orders</MudText>
     <MudTable Items="_recentOrders" Hover="true" Dense="true">
@@ -101,7 +121,7 @@ else
 
     private bool CanActivate =>
         _pos is not null
-        && _pos.PosType == PosType.Pilot
+        && _pos.PosType.IsPilot()
         && !string.IsNullOrWhiteSpace(_pos.SecretRef)
         && !string.IsNullOrWhiteSpace(_pos.ExternalNodeId)
         && !string.IsNullOrWhiteSpace(_pos.ExternalLocationId);
@@ -113,18 +133,37 @@ else
             return;
         }
 
-        _store = await StoreRepository.GetByIdAsync(StoreId, CancellationToken.None);
-        if (_store is null)
+        await DbGate.RunAsync(async () =>
         {
-            _notFound = true;
+            _store = await StoreRepository.GetByIdAsync(StoreId, CancellationToken.None);
+            if (_store is null)
+            {
+                _notFound = true;
+                return;
+            }
+
+            _pos = await StoreRepository.GetPosConnectionAsync(StoreId, CancellationToken.None)
+                   ?? new PosConnection { StoreId = StoreId, PosType = PosType.Pilot, SecretRef = "" };
+            _recentOrders = (await OrderRepository.GetRecentOrdersByStoreAsync(StoreId, 25, CancellationToken.None)).ToList();
+        });
+        if (_notFound)
+        {
             return;
         }
 
-        _pos = await StoreRepository.GetPosConnectionAsync(StoreId, CancellationToken.None)
-               ?? new PosConnection { StoreId = StoreId, PosType = PosType.Pilot, SecretRef = "" };
-        _recentOrders = (await OrderRepository.GetRecentOrdersByStoreAsync(StoreId, 25, CancellationToken.None)).ToList();
         _probeOkThisSession = false;
         _loadedFor = StoreId;
+    }
+
+    private void OnPilotEnvironmentChanged(PosType posType)
+    {
+        if (_pos is null || _pos.PosType == posType)
+        {
+            return;
+        }
+
+        _pos.PosType = posType;
+        _probeOkThisSession = false;
     }
 
     private void OnProbeSucceeded(bool ok) => _probeOkThisSession = ok;
@@ -136,7 +175,7 @@ else
             return;
         }
 
-        await StoreRepository.SavePosConnectionAsync(_pos, CancellationToken.None);
+        await DbGate.RunAsync(() => StoreRepository.SavePosConnectionAsync(_pos, CancellationToken.None));
         Snackbar.Add("POS connection saved.", Severity.Success);
     }
 
@@ -149,12 +188,39 @@ else
 
         if (_probeOkThisSession)
         {
-            await StoreRepository.SavePosConnectionAsync(_pos!, CancellationToken.None);
+            await DbGate.RunAsync(() => StoreRepository.SavePosConnectionAsync(_pos!, CancellationToken.None));
         }
 
-        await StoreRepository.UpdateStateAsync(StoreId, StoreState.Active, "Activated from store POS config", CancellationToken.None);
+        await DbGate.RunAsync(() =>
+            StoreRepository.UpdateStateAsync(StoreId, StoreState.Active, "Activated from store POS config", CancellationToken.None));
         _store.State = StoreState.Active;
         Snackbar.Add("Store activated.", Severity.Success);
+    }
+
+    private async Task PauseAsync()
+    {
+        if (_store is null)
+        {
+            return;
+        }
+
+        await DbGate.RunAsync(() =>
+            StoreRepository.UpdateStateAsync(StoreId, StoreState.Paused, "Paused from store detail", CancellationToken.None));
+        _store.State = StoreState.Paused;
+        Snackbar.Add("Store paused — Harmony POST /orders returns 409 store_not_active.", Severity.Warning);
+    }
+
+    private async Task ResumeAsync()
+    {
+        if (_store is null)
+        {
+            return;
+        }
+
+        await DbGate.RunAsync(() =>
+            StoreRepository.UpdateStateAsync(StoreId, StoreState.Active, "Resumed from store detail", CancellationToken.None));
+        _store.State = StoreState.Active;
+        Snackbar.Add("Store resumed — accepting orders again.", Severity.Success);
     }
 
     private static Color StateColor(StoreState state) => state switch

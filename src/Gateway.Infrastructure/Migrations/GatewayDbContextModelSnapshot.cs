@@ -17,7 +17,7 @@ namespace Gateway.Infrastructure.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "8.0.11")
+                .HasAnnotation("ProductVersion", "10.0.0")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -397,13 +397,18 @@ namespace Gateway.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool>("AutoAcceptOrders")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset");
 
                     b.Property<int>("DefaultDeviceFunctions")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
-                        .HasDefaultValue(127);
+                        .HasDefaultValue(511);
 
                     b.Property<Guid?>("GroupId")
                         .HasColumnType("uniqueidentifier");
@@ -434,38 +439,65 @@ namespace Gateway.Infrastructure.Migrations
                     b.ToTable("Stores", (string)null);
                 });
 
+            modelBuilder.Entity("Gateway.Domain.Tenancy.StoreItemAvailability", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ExternalProductId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("UnavailableUntilUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StoreId");
+
+                    b.HasIndex("StoreId", "ExternalProductId")
+                        .IsUnique();
+
+                    b.ToTable("StoreItemAvailabilities", (string)null);
+                });
+
             modelBuilder.Entity("Gateway.Domain.Orders.CanonicalOrder", b =>
                 {
                     b.OwnsMany("Gateway.Domain.Orders.CanonicalOrderItem", "Items", b1 =>
                         {
-                            b1.Property<long>("CanonicalOrderInternalId")
-                                .HasColumnType("bigint");
+                            b1.Property<long>("CanonicalOrderInternalId");
 
-                            b1.Property<int>("Id")
-                                .ValueGeneratedOnAdd()
-                                .HasColumnType("int");
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAddOrUpdate();
 
                             b1.Property<string>("ExternalProductId")
-                                .IsRequired()
-                                .HasColumnType("nvarchar(max)");
+                                .IsRequired();
 
                             b1.Property<string>("Name")
-                                .IsRequired()
-                                .HasColumnType("nvarchar(max)");
+                                .IsRequired();
 
-                            b1.Property<string>("Notes")
-                                .HasColumnType("nvarchar(max)");
+                            b1.Property<string>("Notes");
 
-                            b1.Property<int>("Quantity")
-                                .HasColumnType("int");
+                            b1.Property<int>("Quantity");
 
-                            b1.Property<long>("TotalPriceCents")
-                                .HasColumnType("bigint");
+                            b1.Property<long>("TotalPriceCents");
 
-                            b1.Property<long>("UnitPriceCents")
-                                .HasColumnType("bigint");
+                            b1.Property<long>("UnitPriceCents");
 
-                            b1.HasKey("CanonicalOrderInternalId", "Id");
+                            b1.HasKey("CanonicalOrderInternalId", "__synthesizedOrdinal");
 
                             b1.ToTable("Orders");
 
@@ -476,39 +508,31 @@ namespace Gateway.Infrastructure.Migrations
 
                             b1.OwnsMany("Gateway.Domain.Orders.CanonicalModifier", "Modifiers", b2 =>
                                 {
-                                    b2.Property<long>("CanonicalOrderItemCanonicalOrderInternalId")
-                                        .HasColumnType("bigint");
+                                    b2.Property<long>("CanonicalOrderItemCanonicalOrderInternalId");
 
-                                    b2.Property<int>("CanonicalOrderItemId")
-                                        .HasColumnType("int");
+                                    b2.Property<int>("CanonicalOrderItem__synthesizedOrdinal");
 
-                                    b2.Property<int>("Id")
-                                        .ValueGeneratedOnAdd()
-                                        .HasColumnType("int");
+                                    b2.Property<int>("__synthesizedOrdinal")
+                                        .ValueGeneratedOnAddOrUpdate();
 
                                     b2.Property<string>("ExternalModifierId")
-                                        .IsRequired()
-                                        .HasColumnType("nvarchar(max)");
+                                        .IsRequired();
 
-                                    b2.Property<string>("GroupExternalId")
-                                        .HasColumnType("nvarchar(max)");
+                                    b2.Property<string>("GroupExternalId");
 
                                     b2.Property<string>("Name")
-                                        .IsRequired()
-                                        .HasColumnType("nvarchar(max)");
+                                        .IsRequired();
 
-                                    b2.Property<long>("PriceDeltaCents")
-                                        .HasColumnType("bigint");
+                                    b2.Property<long>("PriceDeltaCents");
 
-                                    b2.Property<int>("Quantity")
-                                        .HasColumnType("int");
+                                    b2.Property<int>("Quantity");
 
-                                    b2.HasKey("CanonicalOrderItemCanonicalOrderInternalId", "CanonicalOrderItemId", "Id");
+                                    b2.HasKey("CanonicalOrderItemCanonicalOrderInternalId", "CanonicalOrderItem__synthesizedOrdinal", "__synthesizedOrdinal");
 
                                     b2.ToTable("Orders");
 
                                     b2.WithOwner()
-                                        .HasForeignKey("CanonicalOrderItemCanonicalOrderInternalId", "CanonicalOrderItemId");
+                                        .HasForeignKey("CanonicalOrderItemCanonicalOrderInternalId", "CanonicalOrderItem__synthesizedOrdinal");
                                 });
 
                             b1.Navigation("Modifiers");
@@ -516,17 +540,13 @@ namespace Gateway.Infrastructure.Migrations
 
                     b.OwnsOne("Gateway.Domain.Orders.CustomerInfo", "Customer", b1 =>
                         {
-                            b1.Property<long>("CanonicalOrderInternalId")
-                                .HasColumnType("bigint");
+                            b1.Property<long>("CanonicalOrderInternalId");
 
-                            b1.Property<string>("Email")
-                                .HasColumnType("nvarchar(max)");
+                            b1.Property<string>("Email");
 
-                            b1.Property<string>("Name")
-                                .HasColumnType("nvarchar(max)");
+                            b1.Property<string>("Name");
 
-                            b1.Property<string>("Phone")
-                                .HasColumnType("nvarchar(max)");
+                            b1.Property<string>("Phone");
 
                             b1.HasKey("CanonicalOrderInternalId");
 
@@ -540,30 +560,22 @@ namespace Gateway.Infrastructure.Migrations
 
                     b.OwnsOne("Gateway.Domain.Orders.DeliveryAddress", "DeliveryAddress", b1 =>
                         {
-                            b1.Property<long>("CanonicalOrderInternalId")
-                                .HasColumnType("bigint");
+                            b1.Property<long>("CanonicalOrderInternalId");
 
-                            b1.Property<string>("City")
-                                .HasColumnType("nvarchar(max)");
+                            b1.Property<string>("City");
 
-                            b1.Property<double?>("Latitude")
-                                .HasColumnType("float");
+                            b1.Property<double?>("Latitude");
 
                             b1.Property<string>("Line1")
-                                .IsRequired()
-                                .HasColumnType("nvarchar(max)");
+                                .IsRequired();
 
-                            b1.Property<string>("Line2")
-                                .HasColumnType("nvarchar(max)");
+                            b1.Property<string>("Line2");
 
-                            b1.Property<double?>("Longitude")
-                                .HasColumnType("float");
+                            b1.Property<double?>("Longitude");
 
-                            b1.Property<string>("Notes")
-                                .HasColumnType("nvarchar(max)");
+                            b1.Property<string>("Notes");
 
-                            b1.Property<string>("PostalCode")
-                                .HasColumnType("nvarchar(max)");
+                            b1.Property<string>("PostalCode");
 
                             b1.HasKey("CanonicalOrderInternalId");
 

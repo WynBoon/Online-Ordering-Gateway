@@ -1,14 +1,15 @@
 @using Gateway.Adapters.Pilot
 @using Gateway.Application.Ports
+@using Gateway.Domain.Enums
 @using Gateway.Domain.Tenancy
 @using Microsoft.Extensions.Options
 @inject PilotTokenProvider Tokens
 @inject ISecretResolver Secrets
 @inject IOptions<PilotOptions> PilotOptions
 
-<MudText Typo="Typo.subtitle1" Class="mb-1">Pilot connection</MudText>
+<MudText Typo="Typo.subtitle1" Class="mb-1">@EnvironmentLabel connection</MudText>
 <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-3">
-    Resolves vendor and store from POST /Authorization/Token at @PilotOptions.Value.BaseUrl
+    Resolves vendor and store from POST /Authorization/Token at @Host
 </MudText>
 
 @if (HasStoredCredential)
@@ -106,6 +107,8 @@
     private IReadOnlyList<string> _permissions = [];
     private DateTimeOffset? _probedAt;
 
+    private string EnvironmentLabel => Connection.PosType == PosType.PilotLive ? "Pilot Live" : "Pilot UAT";
+    private string Host => PilotOptions.Value.BaseUrlFor(Connection.PosType.IsPilot() ? Connection.PosType : PosType.Pilot);
     private bool HasStoredCredential => !string.IsNullOrWhiteSpace(Connection.SecretRef);
     private bool HasResolvedIds =>
         !string.IsNullOrWhiteSpace(Connection.ExternalNodeId) &&
@@ -141,7 +144,7 @@
                 ? _apiKey.Trim()
                 : await Secrets.ResolveAsync(Connection.SecretRef, CancellationToken.None);
 
-            _probe = await Tokens.ProbeApiKeyAsync(apiKey, CancellationToken.None);
+            _probe = await Tokens.ProbeApiKeyAsync(apiKey, Connection.PosType, CancellationToken.None);
             PilotPosConfig.ApplyProbe(Connection, _probe, string.IsNullOrWhiteSpace(_apiKey) ? null : _apiKey);
             _permissions = _probe.Permissions;
             _probedAt = DateTimeOffset.UtcNow;

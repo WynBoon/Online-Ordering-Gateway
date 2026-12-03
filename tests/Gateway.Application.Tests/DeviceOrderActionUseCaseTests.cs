@@ -6,6 +6,7 @@ using Gateway.Domain.Events;
 using Gateway.Domain.Orders;
 using Gateway.Domain.Outbox;
 using Gateway.Domain.Tenancy;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
@@ -94,7 +95,14 @@ public class DeviceOrderActionUseCaseTests
 
         var statusSync = new StatusSyncUseCase(
             orderRepo.Object, Mock.Of<IOutboxRepository>(), NullLogger<StatusSyncUseCase>.Instance);
-        var useCase = new DeviceOrderActionUseCase(deviceRepo.Object, storeRepo.Object, orderRepo.Object, statusSync);
+        var injection = new OrderInjectionUseCase(
+            storeRepo.Object, orderRepo.Object, Mock.Of<IOutboxRepository>(),
+            EmptyAvailability().Object,
+            new ServiceCollection().BuildServiceProvider(),
+            NullLogger<OrderInjectionUseCase>.Instance);
+        var accept = new AcceptOrderUseCase(
+            storeRepo.Object, orderRepo.Object, injection, NullLogger<AcceptOrderUseCase>.Instance);
+        var useCase = new DeviceOrderActionUseCase(deviceRepo.Object, storeRepo.Object, orderRepo.Object, statusSync, accept);
 
         var listed = await useCase.ListOpenOrdersAsync(device.Id, CancellationToken.None);
         var dto = Assert.Single(listed);
@@ -137,7 +145,14 @@ public class DeviceOrderActionUseCaseTests
         outboxRepo.Setup(r => r.EnqueueAsync(It.IsAny<OutboxMessage>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
 
         var statusSync = new StatusSyncUseCase(orderRepo.Object, outboxRepo.Object, NullLogger<StatusSyncUseCase>.Instance);
-        var useCase = new DeviceOrderActionUseCase(deviceRepo.Object, storeRepo.Object, orderRepo.Object, statusSync);
+        var injection = new OrderInjectionUseCase(
+            storeRepo.Object, orderRepo.Object, outboxRepo.Object,
+            EmptyAvailability().Object,
+            new ServiceCollection().BuildServiceProvider(),
+            NullLogger<OrderInjectionUseCase>.Instance);
+        var accept = new AcceptOrderUseCase(
+            storeRepo.Object, orderRepo.Object, injection, NullLogger<AcceptOrderUseCase>.Instance);
+        var useCase = new DeviceOrderActionUseCase(deviceRepo.Object, storeRepo.Object, orderRepo.Object, statusSync, accept);
         return (useCase, device, orderRepo, outboxRepo);
     }
 
@@ -156,4 +171,13 @@ public class DeviceOrderActionUseCaseTests
         Timezone = "Africa/Johannesburg",
         State = StoreState.Active
     };
+
+    private static Mock<IStoreItemAvailabilityRepository> EmptyAvailability()
+    {
+        var availability = new Mock<IStoreItemAvailabilityRepository>();
+        availability
+            .Setup(r => r.ListActiveAsync(It.IsAny<Guid>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        return availability;
+    }
 }

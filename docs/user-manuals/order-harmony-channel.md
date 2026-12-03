@@ -47,14 +47,14 @@ Proven end-to-end against **Pilot QA** through this channel: menu pull, health (
 | `Authorization: Bearer {location_key}` | Done |
 | `GET /health` | Done — pings the bound POS |
 | `GET /menu` | Done — Pilot `{ PluItems }` reshaped; `MODIFY` top-level rows excluded |
-| `POST /orders` + `Idempotency-Key` | Done — injects to Pilot; successful **201** cached for 24h (failures not sticky) |
-| `GET /orders`, `GET /orders/{order_ref}` | Done — Harmony stand-in convenience (same five status strings) |
+| `POST /orders` + `Idempotency-Key` | Done — **auto-accept** stores inject the POS then return **201** with `pos_order_id`; **manual** stores persist `Received` and may return **201** with `pos_order_id: null` |
+| `GET /orders`, `GET /orders/{order_ref}` | Done — Harmony stand-in convenience. Production OH should keep using **webhooks**. GET may show internal `received` and a null `pos_order_id` for held tickets |
 | Error envelope `{ code, message, retryable }` | Done |
 | Store-state gate (Draft / Paused / Deactivated reject orders) | Done |
-| Outbound signed status webhooks | **Code exists**; delivery needs Service Bus + Worker + a real OH webhook URL |
+| Outbound signed status webhooks | **Live on UAT** (Worker on Flex). Public statuses stay `accepted \| preparing \| ready \| completed \| cancelled`. We **never** webhook `accepted` until POS `CreateOrder` succeeds, and we **never** webhook `received` |
 | Location-key rotation (24h overlap) | Data model only — no portal rotate action yet |
-| 14 sandbox certification tests | Placeholders (`[Fact(Skip=…)]`) |
-| Stock / 86 within 30s | Not built |
+| 14 sandbox certification tests | Env-gated against UAT (`GATEWAY_CERT_BASE_URL` + `GATEWAY_CERT_LOCATION_KEY` on an **auto-accept** store). Set `GATEWAY_CERT_DEVICE_TOKEN` for cancel/86. |
+| Stock / 86 within 30s | Gateway overlay (tablet **Out of stock** page). `GET /menu` omits 86’d PLUs; Worker pushes `item.availability_changed` |
 | Order amend / refund after injection | Explicit non-goal for v1 |
 
 ---
@@ -299,11 +299,23 @@ Content-Type: application/json
 
 **201 Created**
 
+Auto-accept store (default, including DC Test / cert):
+
 ```json
 {
   "pos_order_id": "879205990"
 }
 ```
+
+Manual-accept store (tablet hold): **201** within 10s **without** injecting the till:
+
+```json
+{
+  "pos_order_id": null
+}
+```
+
+Do **not** expect an `accepted` webhook until staff tap **Accept** (then POS create). Decline → `cancelled` + `merchant_rejected`. Confirm this delayed first `accepted` is OK on a non-cert location; the cert store stays auto-accept.
 
 `pos_order_id` is the id we use on our side. For Pilot it is a **SHA256-derived int32** (`PilotIdempotency.DeriveOrderId` from `order_ref`) — Pilot rejects non-int32 `orderId` values. Pilot may also return their own till reference in logs (`Reference`); we do not currently put that on the 201 body.
 
@@ -329,12 +341,12 @@ Every non-success JSON error from the channel uses:
 
 | HTTP | `code` | Retryable | When |
 |---|---|---|---|
-| 400 | `invalid_payload` | false | Missing `Idempotency-Key`, malformed body, unknown `fulfillment_type` |
+| 400 | `invalid_payload` | false | Missing `Idempotency-Key`, malformed body, unknown `fulfillment_type`, empty `items`, delivery without `delivery_address.line1` |
 | 400 | `pos_config_incomplete` | false | Store POS connection missing numeric vendor/site (or GAAP extras) |
 | 400 | `pos_failure` | false | POS rejected the order (validation / bad PLU on till, etc.) |
 | 401 | — | — | Missing or unknown Bearer location key |
 | 404 | `unknown_location` | false | No store / no POS connection for menu |
-| 404 | `unknown_plu` | false | POS could not resolve a product (when the adapter classifies it) |
+| 404 | `unknown_plu` | false | POS could not resolve a product, **or** the PLU is 86'd on the gateway overlay |
 | 409 | `store_not_active` | false | Store is Draft, Paused, or Deactivated |
 | 409 | `store_closed` | false | Reserved — hours/closed path not fully wired yet |
 | 422 | `modifier_rule_violation` | false | Reserved — we do not yet enforce min/max ourselves |
@@ -346,7 +358,21 @@ On **503** with `retryable: true`, Order Harmony should retry with the **same** 
 
 ## 7. Outbound status webhooks
 
-After a successful inject we record **Accepted** and enqueue `order.status_changed`. Further states come from the [in-store device](in-store-device.md) (status of record), or from a Pilot till callback when `callbackUrl` was supplied (`POST /pilot/callback/{order_ref}` → `StatusSyncUseCase`). For GAAP, a worker poll is a **Completed / Cancelled backstop only** (`GaapStatusSynthesizer`) — it never invents preparing / ready.
+After a successful **POS create** we record **Accepted** and enqueue `order.status_changed`. Auto-accept stores do that on `POST /orders`. Manual stores persist **Received** (internal only — **no webhook**) until staff Accept. Further states come from the [in-store device](in-store-device.md) (status of record), or from a Pilot till callback when `callbackUrl` was supplied (`POST /pilot/callback/{order_ref}` → `StatusSyncUseCase`). For GAAP, a worker poll is a **Completed / Cancelled backstop only** (`GaapStatusSynthesizer`) — it never invents preparing / ready.
+
+### Availability (86)
+
+Tablet **Out of stock** flags a PLU on the gateway overlay (not written into Pilot/GAAP). Worker delivers `item.availability_changed` to the same webhook URL within 30s. `GET /menu` **omits** those `external_id`s so Harmony cannot sell them. A later `POST /orders` that still includes an 86'd PLU (stale menu) returns **404** `unknown_plu`, `retryable: false` — we never inject or hold it. The portal store page can **Back in stock** a flag without the tablet.
+
+```json
+{
+  "event_id": "stable-uuid-per-event",
+  "event_type": "item.availability_changed",
+  "event_time": "2026-09-27T10:00:00Z",
+  "external_id": "3501",
+  "available": false
+}
+```
 
 ### Payload (doc 02 §3)
 
@@ -392,10 +418,12 @@ We **never regress a terminal status**. A late `preparing` after `completed` is 
 The only status vocabulary in the gateway:
 
 ```
-accepted → preparing → ready → completed
-                ↘         ↘        ↘
-                 cancelled (from any non-terminal state)
+received → accepted → preparing → ready → completed
+     ↘         ↘         ↘        ↘
+      cancelled (from Received or any later non-terminal)
 ```
+
+`received` is **internal** (tablet hold). Harmony’s public statuses stay `accepted | preparing | ready | completed | cancelled`. We do not webhook `received`.
 
 `completed` and `cancelled` are terminal. Same-status replays are no-ops.
 
@@ -434,7 +462,7 @@ Inbound inject/menu/health against a live Pilot till is done. To close Phase 2 e
 2. **Webhook URL + signing secret** exchanged for at least one sandbox location.
 3. **Service Bus** topic `order-events`, subscriptions `webhook-delivery` (sessions) and `portal-live-feed`; Worker function enabled.
 4. **Pilot status codes** beyond Pending, and callback payload confirmation — otherwise we cannot honestly emit `preparing` / `ready` / `completed` from the till alone. Until then, use the in-store device (and set `Pilot:CallbackBaseUrl` when you want till callbacks).
-5. Turn the 14 skipped tests in `tests/Gateway.Api.CertificationTests` into real runs (Phase 3).
+5. Turn the 14 env-gated tests in `tests/Gateway.Api.CertificationTests` into a booked UAT run on an **auto-accept** store (`GATEWAY_CERT_BASE_URL`, `GATEWAY_CERT_LOCATION_KEY`; device scenarios also need `GATEWAY_CERT_DEVICE_TOKEN`).
 
 ---
 
@@ -452,12 +480,14 @@ One automated test per row is planned. None run in CI until sandbox credentials 
 | 6 | Modifier min/max violation | **422** when we can enforce it |
 | 7 | Store closed | **409** `store_closed` / `store_not_active` |
 | 8 | Till offline | **503** `retryable: true`, then success on retry |
-| 9 | Full status round-trip | Webhooks `accepted → preparing → ready → completed` |
+| 9 | Full status round-trip | Webhooks `accepted → preparing → ready → completed` from **Accepted** (auto-accept store) |
 | 10 | Cancellation | Webhook `cancelled` + reason |
 | 11 | Menu pull | Stable `external_id`s |
-| 12 | 86 within 30s | Not built |
+| 12 | 86 within 30s | Tablet flags PLU; `GET /menu` omits it; availability webhook |
 | 13 | Bad webhook signature | They reject; we re-sign and retry |
 | 14 | Multi-brand ticket | `brand_name` on the ticket |
+
+Manual-accept is an extra demo, not a replacement for scenario 1. Cert store stays auto-accept so 201 and the first `accepted` webhook stay coupled.
 
 ---
 
@@ -470,4 +500,4 @@ One automated test per row is planned. None run in CI until sandbox credentials 
 | Status state machine | `Gateway.Domain` (`OrderStatusTransition`) |
 | Host Order Harmony calls | `Gateway.Api` |
 | Outbox → Service Bus → signed POST | `Gateway.Infrastructure` + `Gateway.Worker` (`OutboundWebhookDeliveryFunction`) |
-| Certification placeholders | `tests/Gateway.Api.CertificationTests` |
+| Certification (env-gated UAT) | `tests/Gateway.Api.CertificationTests` |

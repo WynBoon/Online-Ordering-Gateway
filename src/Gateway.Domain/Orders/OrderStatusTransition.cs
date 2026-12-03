@@ -12,6 +12,7 @@ public static class OrderStatusTransition
 {
     private static readonly Dictionary<OrderStatus, OrderStatus[]> Allowed = new()
     {
+        [OrderStatus.Received] = [OrderStatus.Accepted, OrderStatus.Cancelled],
         [OrderStatus.Accepted] = [OrderStatus.Preparing, OrderStatus.Cancelled],
         [OrderStatus.Preparing] = [OrderStatus.Ready, OrderStatus.Cancelled],
         [OrderStatus.Ready] = [OrderStatus.Completed, OrderStatus.Cancelled],

@@ -86,6 +86,7 @@ public static class ChannelOrderMapper
 {
     public static string ToStatus(OrderStatus status) => status switch
     {
+        OrderStatus.Received => "received",
         OrderStatus.Accepted => "accepted",
         OrderStatus.Preparing => "preparing",
         OrderStatus.Ready => "ready",

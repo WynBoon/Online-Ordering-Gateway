@@ -10,7 +10,9 @@ public enum DeviceFunction
     CancelOrder = 1 << 3,         // → OrderStatus.Cancelled
     AdjustPromiseTime = 1 << 4,   // bump CanonicalOrder.ScheduledForUtc; no extra OH status
     ViewCustomerContact = 1 << 5, // show phone/email
-    ViewOrderNotes = 1 << 6       // show order + item notes
+    ViewOrderNotes = 1 << 6,      // show order + item notes
+    AcceptOrder = 1 << 7,         // Received → POS inject → Accepted
+    ManageAvailability = 1 << 8   // 86 overlay on the tablet
 }
 
 public static class DeviceFunctionSets
@@ -22,14 +24,18 @@ public static class DeviceFunctionSets
         | DeviceFunction.CancelOrder
         | DeviceFunction.AdjustPromiseTime
         | DeviceFunction.ViewCustomerContact
-        | DeviceFunction.ViewOrderNotes; // numeric value 127
+        | DeviceFunction.ViewOrderNotes
+        | DeviceFunction.AcceptOrder
+        | DeviceFunction.ManageAvailability;
 
     public static DeviceFunction KitchenBackup =>
         DeviceFunction.MarkPreparing
         | DeviceFunction.MarkReady
         | DeviceFunction.MarkCompleted
         | DeviceFunction.ViewCustomerContact
-        | DeviceFunction.ViewOrderNotes;
+        | DeviceFunction.ViewOrderNotes
+        | DeviceFunction.AcceptOrder
+        | DeviceFunction.ManageAvailability;
         // no CancelOrder, no AdjustPromiseTime by default
 
     public static DeviceFunction RecommendedFor(Enums.PosType posType) =>

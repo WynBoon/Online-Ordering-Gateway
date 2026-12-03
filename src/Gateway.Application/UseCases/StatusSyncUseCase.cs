@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using Gateway.Application.Diagnostics;
 using System.Text.Json;
 using Gateway.Application.Repositories;
 using Gateway.Domain.Enums;
@@ -27,15 +29,43 @@ public sealed class StatusSyncUseCase(
         CancellationToken ct,
         string? detail = null)
     {
+        using var activity = GatewayTelemetry.Start("order.status_sync");
+        activity?.SetTag(GatewayTelemetry.Tags.StoreId, storeId);
+        activity?.SetTag(GatewayTelemetry.Tags.OrderRef, orderRef);
+        activity?.SetTag(GatewayTelemetry.Tags.ToStatus, newStatus.ToString());
+        try
+        {
+            return await ApplyStatusCoreAsync(activity, storeId, orderRef, newStatus, cancelReason, ct, detail);
+        }
+        catch (Exception ex)
+        {
+            activity.RecordException(ex);
+            throw;
+        }
+    }
+
+    private async Task<bool> ApplyStatusCoreAsync(
+        Activity? activity,
+        Guid storeId,
+        string orderRef,
+        OrderStatus newStatus,
+        CancelReason? cancelReason,
+        CancellationToken ct,
+        string? detail)
+    {
         var order = await orderRepository.GetByOrderRefAsync(orderRef, ct);
         if (order is null)
         {
             logger.LogWarning("Status update for unknown order {OrderRef}", orderRef);
+            activity.SetOutcome("rejected", "unknown_order");
             return false;
         }
 
+        activity?.SetTag(GatewayTelemetry.Tags.FromStatus, order.Status.ToString());
         if (!OrderStatusTransition.CanTransition(order.Status, newStatus))
         {
+            // Expected under out-of-order delivery, so recorded as an outcome, not a span error.
+            activity.SetOutcome("illegal_transition");
             // Never regress a terminal status — ordering isn't guaranteed on delivery,
             // so a stale retried event must not undo a later one (ARCHITECTURE.md §6).
             logger.LogInformation(
@@ -46,6 +76,7 @@ public sealed class StatusSyncUseCase(
         if (order.Status == newStatus)
         {
             // Idempotent replay — nothing changed, nothing to re-announce.
+            activity.SetOutcome("no_change");
             return true;
         }
 
@@ -72,6 +103,7 @@ public sealed class StatusSyncUseCase(
             PayloadJson = JsonSerializer.Serialize(statusEvent)
         }, ct);
 
+        activity.SetOutcome("success");
         return true;
     }
 }

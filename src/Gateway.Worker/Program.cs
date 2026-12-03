@@ -2,6 +2,7 @@ using Azure.Monitor.OpenTelemetry.Exporter;
 using Gateway.Adapters.Gaap;
 using Gateway.Adapters.OrderHarmony;
 using Gateway.Adapters.Pilot;
+using Gateway.Application.Diagnostics;
 using Gateway.Application.UseCases;
 using Gateway.Infrastructure.DependencyInjection;
 using Gateway.Infrastructure.Persistence;
@@ -12,6 +13,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using OpenTelemetry;
+using OpenTelemetry.Trace;
 
 // The async worker (ARCHITECTURE.md §8): everything reading off Service Bus —
 // webhook delivery/retry, GAAP status synthesis, scheduled menu re-pull. Runs
@@ -22,10 +24,9 @@ var builder = FunctionsApplication.CreateBuilder(args);
 
 builder.ConfigureFunctionsWebApplication();
 
-builder.Configuration
-    .AddJsonFile("appsettings.json", optional: true)
-    .AddJsonFile($"appsettings.{builder.Environment.EnvironmentName}.json", optional: true);
-
+// CreateBuilder already loads appsettings + environment. Re-adding JSON here
+// would overlay empty ConnectionStrings:Gateway from appsettings.json and wipe
+// Azure app settings (outbox then never publishes).
 if (builder.Environment.IsDevelopment())
 {
     builder.Configuration.AddUserSecrets(typeof(Program).Assembly, optional: true);
@@ -37,11 +38,15 @@ builder.Services.AddGaapAdapter(builder.Configuration);
 builder.Services.AddPilotAdapter(builder.Configuration);
 builder.Services.AddScoped<StatusSyncUseCase>();
 builder.Services.AddScoped<MenuSyncUseCase>();
+builder.Services.AddScoped<ItemAvailabilityUseCase>();
 
 if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("APPLICATIONINSIGHTS_CONNECTION_STRING")))
 {
     builder.Services.AddOpenTelemetry()
         .UseFunctionsWorkerDefaults()
+        .WithTracing(tracing => tracing
+            .AddSource(GatewayTelemetry.SourceName)
+            .AddHttpClientInstrumentation()) // Pilot/GAAP calls and Order Harmony webhooks as dependencies
         .UseAzureMonitorExporter();
 }
 

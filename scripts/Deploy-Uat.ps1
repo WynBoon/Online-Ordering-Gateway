@@ -129,7 +129,7 @@ if (-not $SkipMigrate) {
     # Design package lives on Infrastructure; no API host required.
     & dotnet ef database update `
         --project "src/Gateway.Infrastructure/Gateway.Infrastructure.csproj" `
-        --startup-project "src/Gateway.Infrastructure/Gateway.Infrastructure.csproj" `
+        --startup-project "src/Gateway.Api/Gateway.Api.csproj" `
         --connection $SqlConnectionString
     if ($LASTEXITCODE -ne 0) { throw "EF database update failed (exit $LASTEXITCODE)." }
     Write-Host "Migrations applied." -ForegroundColor Green

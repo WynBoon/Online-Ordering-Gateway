@@ -1,0 +1,33 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(dotnet build:*)",
+      "Bash(dotnet test:*)",
+      "Bash(dotnet restore:*)",
+      "Bash(dotnet --version)",
+      "Bash(dotnet ef migrations list:*)",
+      "Bash(docker compose ps:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "PowerShell(dotnet build:*)",
+      "PowerShell(dotnet test:*)",
+      "PowerShell(dotnet restore:*)",
+      "PowerShell(git status:*)",
+      "PowerShell(git diff:*)",
+      "PowerShell(git log:*)"
+    ],
+    "ask": [
+      "Bash(./scripts/Deploy-Uat*)",
+      "PowerShell(*Deploy-Uat*)",
+      "Bash(dotnet ef database update:*)",
+      "PowerShell(dotnet ef database update:*)",
+      "Bash(az:*)",
+      "PowerShell(az:*)"
+    ],
+    "deny": [
+      "Read(**/local.settings.json)",
+      "Read(**/secrets.json)"
+    ]
+  }
+}

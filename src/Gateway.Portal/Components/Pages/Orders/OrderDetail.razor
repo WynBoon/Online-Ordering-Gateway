@@ -1,54 +1,191 @@
 @page "/orders/{OrderRef}"
 @rendermode InteractiveServer
 @using Gateway.Application.Repositories
+@using Gateway.Application.UseCases
+@using Gateway.Domain.Enums
 @using Gateway.Domain.Events
 @using Gateway.Domain.Orders
 @using Gateway.Domain.Tenancy
 @using Gateway.Portal.Components.Orders
 @inject IOrderRepository OrderRepository
 @inject IStoreRepository StoreRepository
+@inject AcceptOrderUseCase AcceptOrder
+@inject StatusSyncUseCase StatusSync
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
 
 <PageTitle>Order @OrderRef</PageTitle>
 
 @if (_loading)
 {
-    <MudText>Loading…</MudText>
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
 }
 else if (_order is null)
 {
-    <MudAlert Severity="Severity.Error">Order '@OrderRef' was not found.</MudAlert>
+    <MudAlert Severity="Severity.Error">Order '@OrderRef' wasn't found.</MudAlert>
     <MudButton Variant="Variant.Text" Href="/" Class="mt-2">Back to command centre</MudButton>
 }
 else
 {
-    <MudButton Variant="Variant.Text" Href="/" StartIcon="@Icons.Material.Filled.ArrowBack">Command centre</MudButton>
-    <div class="d-flex justify-space-between align-center mb-4 flex-wrap gap-2">
+    var tone = EventPresentation.StatusTone(_order.Status);
+    var problem = LatestProblem();
+
+    <MudButton Variant="Variant.Text" Href="/" StartIcon="@Icons.Material.Filled.ArrowBack" Size="Size.Small">Command centre</MudButton>
+
+    <div class="d-flex justify-space-between align-start mb-3 flex-wrap gap-2">
         <div>
-            <MudText Typo="Typo.h4">@_order.OrderRef</MudText>
-            <MudText Typo="Typo.subtitle1" Color="Color.Secondary">Display @_order.DisplayId · @_order.SourceChannel</MudText>
+            <div class="d-flex align-center gap-2">
+                <MudText Typo="Typo.h5">@_order.OrderRef</MudText>
+                <MudIconButton Icon="@Icons.Material.Outlined.ContentCopy" Size="Size.Small" aria-label="Copy order ref" OnClick="@(() => CopyAsync(_order.OrderRef))" />
+                <MudChip T="string" Color="@ToneStyle.Color(tone)" Icon="@ToneStyle.Icon(tone)">@StatusLabel(_order.Status)</MudChip>
+            </div>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                #@_order.DisplayId · @_order.SourceChannel · @_order.FulfillmentType ·
+                @if (_store is not null)
+                {
+                    <MudLink Href="@($"/stores/{_store.Id}")" Typo="Typo.body2">@_store.Name</MudLink>
+                }
+                · @PosSummary()
+            </MudText>
         </div>
-        <MudChip T="string" Color="Color.Primary">@_order.Status</MudChip>
     </div>
 
-    <MudGrid Class="mb-4">
+    @if (problem is not null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-3">
+            <b>@problem.Value.View.Title</b> (@problem.Value.View.Label)
+            @if (problem.Value.View.Hint is not null)
+            {
+                <div>@problem.Value.View.Hint</div>
+            }
+        </MudAlert>
+    }
+
+    @if (_order.Status == OrderStatus.Received)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mb-3">
+            Waiting for staff to accept. The till hasn't seen this order yet. Accept sends it to the POS and tells the channel it's accepted. Decline tells the channel it was rejected by the merchant.
+        </MudAlert>
+        <MudStack Row="true" Class="mb-4" Spacing="2">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="_busy" OnClick="AcceptAsync">Accept and send to POS</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Error" Disabled="_busy" OnClick="DeclineAsync">Decline</MudButton>
+        </MudStack>
+    }
+
+    <MudPaper Class="pa-4 mb-3" Elevation="0" Outlined="true">
+        <div class="stage-bar">
+            @foreach (var stage in _stages)
+            {
+                <div class="stage">
+                    <div class="@StageClass(stage)"></div>
+                    <MudText Typo="Typo.body2">@stage.Name</MudText>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                        @if (stage.FilledIn)
+                        {
+                            <text>filled in</text>
+                        }
+                        else if (stage.SincePrevious is { } since)
+                        {
+                            <text>+@PortalFormat.Duration(since)</text>
+                        }
+                        else if (stage.ReachedAtUtc is { } at)
+                        {
+                            <text>@PortalFormat.Time(at, _zone)</text>
+                        }
+                        else
+                        {
+                            <text>—</text>
+                        }
+                    </MudText>
+                </div>
+            }
+        </div>
+        @if (OrderStages.TotalTime(_stages) is { } total)
+        {
+            <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-2">@PortalFormat.Duration(total) from first stage to handover. Times come only from events that arrived; nothing is projected.</MudText>
+        }
+    </MudPaper>
+
+    <MudGrid Class="mb-3" Spacing="3">
         <MudItem xs="12" md="6">
-            <MudPaper Class="pa-4" Elevation="1">
-                <MudText Typo="Typo.subtitle2" Class="mb-2">Summary</MudText>
-                <MudText Typo="Typo.body2">Store: @if (_store is not null) { <MudLink Href="@($"/stores/{_store.Id}")">@_store.Name</MudLink> } else { <text>@_order.StoreId</text> }</MudText>
-                <MudText Typo="Typo.body2">Placed: @_order.PlacedAtUtc.ToLocalTime().ToString("g") UTC offset local</MudText>
-                <MudText Typo="Typo.body2">Fulfillment: @_order.FulfillmentType</MudText>
-                <MudText Typo="Typo.body2">Total: @_order.TotalCents cents @_order.Currency</MudText>
-                <MudText Typo="Typo.body2">POS order id: @(_order.PosOrderId ?? "—")</MudText>
-                @if (!string.IsNullOrWhiteSpace(_order.CancelReason?.ToString()))
+            <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="height: 100%">
+                <MudText Typo="Typo.subtitle1" Class="mb-2">Order</MudText>
+                @if (_order.Items.Count == 0)
                 {
-                    <MudText Typo="Typo.body2">Cancel reason: @_order.CancelReason</MudText>
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">No line items stored.</MudText>
                 }
+                @foreach (var item in _order.Items)
+                {
+                    <div class="mb-2">
+                        <div class="d-flex justify-space-between gap-2">
+                            <MudText Typo="Typo.body2">@item.Quantity × @item.Name</MudText>
+                            <MudText Typo="Typo.body2">@PortalFormat.Money(item.TotalPriceCents, _order.Currency)</MudText>
+                        </div>
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary d-block">
+                            PLU @item.ExternalProductId@(item.Quantity > 1 ? $" · {PortalFormat.Money(item.UnitPriceCents, _order.Currency)} each" : "")
+                        </MudText>
+                        @if (item.Modifiers.Count > 0)
+                        {
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary d-block">
+                                @string.Join(" · ", item.Modifiers.Select(m => m.PriceDeltaCents == 0 ? m.Name : $"{m.Name} (+{PortalFormat.Money(m.PriceDeltaCents, _order.Currency)})"))
+                            </MudText>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(item.Notes))
+                        {
+                            <MudText Typo="Typo.caption" Class="d-block">Note: @item.Notes</MudText>
+                        }
+                    </div>
+                }
+                <MudDivider Class="my-2" />
+                @if (_order.SubtotalCents > 0)
+                {
+                    <MoneyRow Label="Subtotal" Cents="_order.SubtotalCents" Currency="@_order.Currency" />
+                }
+                @if (_order.DeliveryFeeCents > 0)
+                {
+                    <MoneyRow Label="Delivery fee" Cents="_order.DeliveryFeeCents" Currency="@_order.Currency" />
+                }
+                @if (_order.TipCents > 0)
+                {
+                    <MoneyRow Label="Tip" Cents="_order.TipCents" Currency="@_order.Currency" />
+                }
+                @if (_order.TaxCents > 0)
+                {
+                    <MoneyRow Label="Tax (incl.)" Cents="_order.TaxCents" Currency="@_order.Currency" />
+                }
+                <MoneyRow Label="Total" Cents="_order.TotalCents" Currency="@_order.Currency" Strong="true" />
+                <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-1">
+                    @(_order.Prepaid ? $"Paid on {_order.SourceChannel}" : "Not prepaid: pay at the store")
+                </MudText>
+                @if (!string.IsNullOrWhiteSpace(_order.Notes))
+                {
+                    <MudText Typo="Typo.caption" Class="d-block mt-1">Order note: @_order.Notes</MudText>
+                }
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="6">
+            <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="height: 100%">
+                <MudText Typo="Typo.subtitle1" Class="mb-2">At the till</MudText>
+                <FactRow Label="Placed" Value="@PortalFormat.DateTime(_order.PlacedAtUtc, _zone)" />
+                @if (_order.ScheduledForUtc is { } scheduled)
+                {
+                    <FactRow Label="Scheduled for" Value="@PortalFormat.DateTime(scheduled, _zone)" />
+                }
+                <FactRow Label="@(_order.Status == OrderStatus.Received ? "POS order id (not sent yet)" : "POS order id")"
+                         Value="@(_order.PosOrderId ?? "—")" Copyable="@(_order.PosOrderId is not null)" OnCopy="@(() => CopyAsync(_order.PosOrderId!))" />
+                <FactRow Label="Till transaction" Value="@(LatestCallbackField("transactionId") ?? "—")" />
+                <FactRow Label="Till invoice" Value="@(LatestCallbackField("invoice") ?? "—")" />
+                <FactRow Label="Last word from the till" Value="@LastTillWord()" />
+                @if (_order.CancelReason is not null)
+                {
+                    <FactRow Label="Cancel reason" Value="@_order.CancelReason.ToString()" />
+                }
+                <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-2">Webhook delivery to the channel isn't recorded per attempt yet (UX-REVIEW.md item 6).</MudText>
             </MudPaper>
         </MudItem>
     </MudGrid>
 
-    <MudText Typo="Typo.h6" Class="mb-2">Event timeline</MudText>
-    <OrderEventTimeline Events="_events" />
+    <OrderEventTimeline Events="_events" Zone="_zone" />
 }
 
 @code {
@@ -57,24 +194,167 @@ else
 
     private CanonicalOrder? _order;
     private Store? _store;
+    private PosConnection? _pos;
+    private TimeZoneInfo _zone = TimeZoneInfo.Utc;
     private IReadOnlyList<OrderEvent> _events = [];
+    private IReadOnlyList<OrderStage> _stages = [];
     private bool _loading = true;
+    private bool _busy;
 
     protected override async Task OnParametersSetAsync()
+    {
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
     {
         _loading = true;
         _order = await OrderRepository.GetByOrderRefAsync(OrderRef, CancellationToken.None);
         if (_order is not null)
         {
             _store = await StoreRepository.GetByIdAsync(_order.StoreId, CancellationToken.None);
+            _pos = await StoreRepository.GetPosConnectionAsync(_order.StoreId, CancellationToken.None);
+            _zone = PortalFormat.Zone(_store?.Timezone);
             _events = await OrderRepository.GetEventsByOrderRefAsync(OrderRef, CancellationToken.None);
+            _stages = OrderStages.Build(_events, _order.Status);
         }
         else
         {
             _store = null;
+            _pos = null;
             _events = [];
+            _stages = [];
         }
 
         _loading = false;
+    }
+
+    private string PosSummary()
+    {
+        if (_pos is null)
+        {
+            return "no POS connection";
+        }
+
+        var ids = _pos.ExternalNodeId is null ? "" : $" {_pos.ExternalNodeId}/{_pos.ExternalLocationId}";
+        return ToneStyle.PosLabel(_pos.PosType) + ids;
+    }
+
+    private static string StatusLabel(OrderStatus status) => status switch
+    {
+        OrderStatus.Received => "Waiting to accept",
+        _ => status.ToString()
+    };
+
+    private static string StageClass(OrderStage stage) =>
+        stage.FilledIn ? "stage-line filled-in" : stage.Reached ? "stage-line reached" : "stage-line";
+
+    /// <summary>The latest failure, shown only while the order hasn't moved past it.</summary>
+    private (OrderEvent Evt, EventView View)? LatestProblem()
+    {
+        var last = _events.OrderBy(e => e.EventTimeUtc).LastOrDefault();
+        if (last is null)
+        {
+            return null;
+        }
+
+        var view = EventPresentation.Describe(last);
+        return view.IsProblem ? (last, view) : null;
+    }
+
+    private string? LatestCallbackField(string key)
+    {
+        foreach (var fields in _events.Where(e => e.EventType == "pilot.callback")
+                     .OrderByDescending(e => e.EventTimeUtc)
+                     .Select(e => EventPresentation.ParseDetail(e.Detail).Fields))
+        {
+            if (EventPresentation.Field(fields, key) is { } value)
+            {
+                return value;
+            }
+        }
+
+        return null;
+    }
+
+    private string LastTillWord()
+    {
+        var last = _events.Where(e => e.EventType == "pilot.callback").OrderBy(e => e.EventTimeUtc).LastOrDefault();
+        if (last is null)
+        {
+            return _pos?.PosType is PosType.Gaap ? "GAAP sends no callbacks" : "No callback yet";
+        }
+
+        var status = EventPresentation.Field(EventPresentation.ParseDetail(last.Detail).Fields, "status") ?? "?";
+        return $"{status}, {PortalFormat.Age(last.EventTimeUtc, DateTimeOffset.UtcNow)}";
+    }
+
+    private async Task CopyAsync(string text)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", text);
+            Snackbar.Add("Copied", Severity.Normal);
+        }
+        catch (JSException)
+        {
+            Snackbar.Add("Couldn't copy. Select the text instead.", Severity.Warning);
+        }
+    }
+
+    private async Task AcceptAsync()
+    {
+        if (_order is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            await AcceptOrder.ExecuteAsync(_order.StoreId, _order.OrderRef, "source=portal", CancellationToken.None);
+            Snackbar.Add("Sent to POS. Accepted webhook queued.", Severity.Success);
+            await ReloadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeclineAsync()
+    {
+        if (_order is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            var applied = await StatusSync.ApplyStatusAsync(
+                _order.StoreId, _order.OrderRef, OrderStatus.Cancelled,
+                CancelReason.MerchantRejected, CancellationToken.None, "source=portal");
+            if (!applied)
+            {
+                Snackbar.Add("Couldn't decline this order.", Severity.Error);
+                return;
+            }
+
+            Snackbar.Add("Declined. Cancelled webhook queued.", Severity.Success);
+            await ReloadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _busy = false;
+        }
     }
 }

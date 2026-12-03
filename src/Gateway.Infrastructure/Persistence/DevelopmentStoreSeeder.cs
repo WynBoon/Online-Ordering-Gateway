@@ -35,6 +35,7 @@ public static class DevelopmentStoreSeeder
             Timezone = "Africa/Johannesburg",
             State = StoreState.Active,
             StateChangeReason = "Seeded for local development",
+            AutoAcceptOrders = true,
             DefaultDeviceFunctions = DeviceFunctionSets.KitchenBackup
         });
         db.ChannelConnections.Add(new ChannelConnection

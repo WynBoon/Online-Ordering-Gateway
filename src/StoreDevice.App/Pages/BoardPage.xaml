@@ -7,7 +7,7 @@
              x:DataType="vm:BoardViewModel"
              BackgroundColor="#0B0F14">
     <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
-        <Grid Padding="16,12" ColumnDefinitions="*,Auto,Auto,Auto" HeightRequest="72" BackgroundColor="#121820">
+        <Grid Padding="16,12" ColumnDefinitions="*,Auto,Auto,Auto,Auto" HeightRequest="72" BackgroundColor="#121820">
             <VerticalStackLayout VerticalOptions="Center">
                 <Label Text="MOOG" TextColor="#8593A3" FontSize="12" CharacterSpacing="2" />
                 <Label Text="{Binding StoreName}" TextColor="#F3F6FA" FontSize="18" FontFamily="OpenSansSemibold" />
@@ -17,6 +17,16 @@
                 <Label Text="{Binding Connection}" TextColor="#B4BFCC" FontSize="14" VerticalOptions="Center" />
             </HorizontalStackLayout>
             <Button Grid.Column="2"
+                    Text="86"
+                    Clicked="OnOutOfStockClicked"
+                    BackgroundColor="#232D39"
+                    TextColor="#F3F6FA"
+                    HeightRequest="56"
+                    WidthRequest="88"
+                    CornerRadius="14"
+                    FontSize="14"
+                    IsVisible="{Binding CanManageAvailability}" />
+            <Button Grid.Column="3"
                     Text="Refresh"
                     Clicked="OnRefreshClicked"
                     BackgroundColor="#232D39"
@@ -25,7 +35,7 @@
                     WidthRequest="120"
                     CornerRadius="14"
                     FontSize="14" />
-            <Label Grid.Column="3"
+            <Label Grid.Column="4"
                    Text="{Binding Clock}"
                    TextColor="#F3F6FA"
                    FontSize="22"

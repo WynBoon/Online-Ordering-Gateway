@@ -23,6 +23,7 @@ public sealed class GatewayDbContext(DbContextOptions<GatewayDbContext> options)
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<StoreDevice> StoreDevices => Set<StoreDevice>();
+    public DbSet<StoreItemAvailability> StoreItemAvailabilities => Set<StoreItemAvailability>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

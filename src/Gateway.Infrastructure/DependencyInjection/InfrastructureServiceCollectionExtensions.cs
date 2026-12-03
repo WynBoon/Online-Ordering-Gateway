@@ -25,6 +25,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddScoped<IIdempotencyStore, IdempotencyStore>();
         services.AddScoped<IOutboxRepository, OutboxRepository>();
+        services.AddScoped<IStoreItemAvailabilityRepository, StoreItemAvailabilityRepository>();
         services.AddScoped<OutboxDispatcher>();
 
         var keyVaultUri = configuration["KeyVault:Uri"];

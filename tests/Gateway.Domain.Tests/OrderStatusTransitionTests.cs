@@ -6,6 +6,8 @@ namespace Gateway.Domain.Tests;
 public class OrderStatusTransitionTests
 {
     [Theory]
+    [InlineData(OrderStatus.Received, OrderStatus.Accepted, true)]
+    [InlineData(OrderStatus.Received, OrderStatus.Cancelled, true)]
     [InlineData(OrderStatus.Accepted, OrderStatus.Preparing, true)]
     [InlineData(OrderStatus.Preparing, OrderStatus.Ready, true)]
     [InlineData(OrderStatus.Ready, OrderStatus.Completed, true)]
@@ -18,6 +20,8 @@ public class OrderStatusTransitionTests
     }
 
     [Theory]
+    [InlineData(OrderStatus.Received, OrderStatus.Preparing)]
+    [InlineData(OrderStatus.Received, OrderStatus.Completed)]
     [InlineData(OrderStatus.Accepted, OrderStatus.Ready)]
     [InlineData(OrderStatus.Accepted, OrderStatus.Completed)]
     [InlineData(OrderStatus.Preparing, OrderStatus.Accepted)]
@@ -29,6 +33,7 @@ public class OrderStatusTransitionTests
     }
 
     [Theory]
+    [InlineData(OrderStatus.Received)]
     [InlineData(OrderStatus.Accepted)]
     [InlineData(OrderStatus.Preparing)]
     [InlineData(OrderStatus.Completed)]
@@ -38,6 +43,7 @@ public class OrderStatusTransitionTests
     }
 
     [Theory]
+    [InlineData(OrderStatus.Received, false)]
     [InlineData(OrderStatus.Completed, true)]
     [InlineData(OrderStatus.Cancelled, true)]
     [InlineData(OrderStatus.Accepted, false)]

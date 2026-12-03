@@ -15,7 +15,10 @@ public static class PilotPosConfig
 
     public static void ApplyProbe(PosConnection connection, PilotConnectionProbe probe, string? apiKey)
     {
-        connection.PosType = PosType.Pilot;
+        if (!connection.PosType.IsPilot())
+        {
+            connection.PosType = PosType.Pilot;
+        }
         if (!string.IsNullOrWhiteSpace(apiKey))
         {
             connection.SecretRef = apiKey.Trim();

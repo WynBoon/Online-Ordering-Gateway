@@ -19,7 +19,7 @@ public sealed class PilotApiClient(
 
     public async Task<StatusResponse> CreateOnlineOrderAsync(PosConnection connection, OnlineOrderRequest order, CancellationToken ct)
     {
-        var url = $"{_options.BaseUrl.TrimEnd('/')}/OnlineOrder/Create";
+        var url = $"{_options.BaseUrlFor(connection.PosType)}/OnlineOrder/Create";
         var payload = JsonSerializer.Serialize(order, JsonOptions);
         logger.LogInformation(
             "Pilot OnlineOrder/Create request for {OrderRef} vendor={VendorId} site={SiteId} orderId={OrderId} url={Url} body={Body}",
@@ -54,7 +54,7 @@ public sealed class PilotApiClient(
 
     public async Task<PilotMenuResponse> GetMenuAsync(PosConnection connection, CancellationToken ct)
     {
-        var url = $"{_options.BaseUrl.TrimEnd('/')}/SalesProducts/Menu";
+        var url = $"{_options.BaseUrlFor(connection.PosType)}/SalesProducts/Menu";
         logger.LogInformation("Pilot GET {Url} for store {StoreId}", url, connection.StoreId);
 
         var request = new HttpRequestMessage(HttpMethod.Get, url);
@@ -75,7 +75,7 @@ public sealed class PilotApiClient(
 
     public async Task<bool> CheckHealthAsync(PosConnection connection, CancellationToken ct)
     {
-        var request = new HttpRequestMessage(HttpMethod.Get, $"{_options.BaseUrl.TrimEnd('/')}/api/Health/Check");
+        var request = new HttpRequestMessage(HttpMethod.Get, $"{_options.BaseUrlFor(connection.PosType)}/api/Health/Check");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await tokenProvider.GetTokenAsync(connection, ct));
 
         var response = await httpClient.SendAsync(request, ct);

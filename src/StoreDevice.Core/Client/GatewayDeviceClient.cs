@@ -103,6 +103,21 @@ public sealed class GatewayDeviceClient(HttpClient http, IDeviceSessionStore ses
     public Task DelayAsync(string orderRef, int minutes, CancellationToken ct = default) =>
         PostActionAsync(orderRef, new { action = "delay", delayMinutes = minutes }, ct);
 
+    public Task AcceptAsync(string orderRef, CancellationToken ct = default) =>
+        PostActionAsync(orderRef, new { action = "accept" }, ct);
+
+    public Task<IReadOnlyList<AvailabilityItemDto>> ListAvailabilityAsync(CancellationToken ct = default) =>
+        GetAsync<IReadOnlyList<AvailabilityItemDto>>("/device/availability", ct);
+
+    public Task<IReadOnlyList<MenuSearchHitDto>> SearchMenuAsync(string query, CancellationToken ct = default) =>
+        GetAsync<IReadOnlyList<MenuSearchHitDto>>($"/device/menu/search?q={Uri.EscapeDataString(query)}", ct);
+
+    public Task FlagAvailabilityAsync(string externalProductId, string name, string duration, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, "/device/availability", new { externalProductId, name, duration }, ct);
+
+    public Task ClearAvailabilityAsync(string plu, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Delete, $"/device/availability/{Uri.EscapeDataString(plu)}", null, ct);
+
     private Task PostActionAsync(string orderRef, object body, CancellationToken ct) =>
         SendAsync(HttpMethod.Post, $"/device/orders/{Uri.EscapeDataString(orderRef)}/actions", body, ct);
 

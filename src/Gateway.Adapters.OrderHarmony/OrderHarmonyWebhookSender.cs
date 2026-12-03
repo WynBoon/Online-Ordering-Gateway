@@ -22,9 +22,9 @@ public sealed class OrderHarmonyWebhookSender(
 {
     public async Task<bool> SendStatusWebhookAsync(ChannelConnection connection, OrderEvent orderEvent, CancellationToken ct)
     {
-        if (orderEvent.Status is null)
+        if (orderEvent.Status is null or OrderStatus.Received)
         {
-            return true; // Not a status event — nothing to send.
+            return true;
         }
 
         var payload = new StatusWebhookPayload
@@ -44,7 +44,25 @@ public sealed class OrderHarmonyWebhookSender(
             }
         };
 
-        var rawBody = JsonSerializer.Serialize(payload);
+        return await PostSignedAsync(connection, JsonSerializer.Serialize(payload), orderEvent.OrderRef, ct);
+    }
+
+    public async Task<bool> SendAvailabilityWebhookAsync(ChannelConnection connection, OrderEvent orderEvent, CancellationToken ct)
+    {
+        var available = string.Equals(orderEvent.Outcome, "available", StringComparison.OrdinalIgnoreCase);
+        var payload = new AvailabilityWebhookPayload
+        {
+            EventId = orderEvent.EventId,
+            EventType = "item.availability_changed",
+            EventTime = orderEvent.EventTimeUtc,
+            ExternalId = orderEvent.OrderRef,
+            Available = available
+        };
+        return await PostSignedAsync(connection, JsonSerializer.Serialize(payload), orderEvent.OrderRef, ct);
+    }
+
+    private async Task<bool> PostSignedAsync(ChannelConnection connection, string rawBody, string orderRef, CancellationToken ct)
+    {
         var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var secret = await secretResolver.ResolveAsync(connection.SigningSecretRef, ct);
         var signature = OrderHarmonySignatureService.Sign(secret, timestamp, rawBody);
@@ -61,14 +79,14 @@ public sealed class OrderHarmonyWebhookSender(
             var response = await httpClient.SendAsync(request, ct);
             if (!response.IsSuccessStatusCode)
             {
-                logger.LogWarning("Order Harmony webhook for {OrderRef} returned {StatusCode}", orderEvent.OrderRef, response.StatusCode);
+                logger.LogWarning("Order Harmony webhook for {OrderRef} returned {StatusCode}", orderRef, response.StatusCode);
             }
 
             return response.IsSuccessStatusCode;
         }
         catch (HttpRequestException ex)
         {
-            logger.LogWarning(ex, "Order Harmony webhook delivery failed for {OrderRef}", orderEvent.OrderRef);
+            logger.LogWarning(ex, "Order Harmony webhook delivery failed for {OrderRef}", orderRef);
             return false;
         }
     }

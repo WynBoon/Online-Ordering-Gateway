@@ -7,6 +7,7 @@ namespace Gateway.Domain.Enums;
 /// </summary>
 public enum OrderStatus
 {
+    Received,
     Accepted,
     Preparing,
     Ready,

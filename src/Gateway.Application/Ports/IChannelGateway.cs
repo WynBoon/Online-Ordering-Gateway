@@ -11,4 +11,6 @@ namespace Gateway.Application.Ports;
 public interface IChannelGateway
 {
     Task<bool> SendStatusWebhookAsync(ChannelConnection connection, OrderEvent orderEvent, CancellationToken ct);
+
+    Task<bool> SendAvailabilityWebhookAsync(ChannelConnection connection, OrderEvent orderEvent, CancellationToken ct);
 }

@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using Gateway.Application.Diagnostics;
 using Azure.Messaging.ServiceBus;
 using Gateway.Application.Repositories;
 using Microsoft.Extensions.Logging;
@@ -43,6 +45,9 @@ public sealed class OutboxDispatcher(
         await using var sender = serviceBusClient.CreateSender(TopicName);
         foreach (var message in pending)
         {
+            using var activity = GatewayTelemetry.Start("outbox.dispatch", ActivityKind.Producer);
+            activity?.SetTag(GatewayTelemetry.Tags.StoreId, message.SessionId);
+            activity?.SetTag(GatewayTelemetry.Tags.MessageType, message.MessageType);
             var sbMessage = new ServiceBusMessage(message.PayloadJson)
             {
                 // Session-enabled queue keyed on StoreId — guarantees per-store ordering
@@ -52,8 +57,17 @@ public sealed class OutboxDispatcher(
                 Subject = message.MessageType,
                 MessageId = message.Id.ToString()
             };
-            await sender.SendMessageAsync(sbMessage, ct);
-            await outbox.MarkDispatchedAsync(message.Id, ct);
+            try
+            {
+                await sender.SendMessageAsync(sbMessage, ct);
+                await outbox.MarkDispatchedAsync(message.Id, ct);
+                activity.SetOutcome("success");
+            }
+            catch (Exception ex)
+            {
+                activity.RecordException(ex);
+                throw;
+            }
         }
     }
 }

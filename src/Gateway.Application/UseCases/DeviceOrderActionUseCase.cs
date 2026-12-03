@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using Gateway.Application.Diagnostics;
 using Gateway.Application.Devices;
 using Gateway.Application.Repositories;
 using Gateway.Domain.Devices;
@@ -9,6 +11,7 @@ namespace Gateway.Application.UseCases;
 
 public enum DeviceOrderActionKind
 {
+    Accept,
     Preparing,
     Ready,
     Completed,
@@ -20,7 +23,8 @@ public sealed class DeviceOrderActionUseCase(
     IStoreDeviceRepository devices,
     IStoreRepository stores,
     IOrderRepository orders,
-    StatusSyncUseCase statusSync)
+    StatusSyncUseCase statusSync,
+    AcceptOrderUseCase acceptOrder)
 {
     private static readonly OrderStatus[] Ladder =
         [OrderStatus.Accepted, OrderStatus.Preparing, OrderStatus.Ready, OrderStatus.Completed];
@@ -40,7 +44,33 @@ public sealed class DeviceOrderActionUseCase(
         int? delayMinutes,
         CancellationToken ct)
     {
+        using var activity = GatewayTelemetry.Start("device.order_action");
+        activity?.SetTag(GatewayTelemetry.Tags.DeviceId, deviceId);
+        activity?.SetTag(GatewayTelemetry.Tags.OrderRef, orderRef);
+        activity?.SetTag(GatewayTelemetry.Tags.Action, action.ToString());
+        activity?.SetTag(GatewayTelemetry.Tags.Source, "store_device");
+        try
+        {
+            await ApplyCoreAsync(deviceId, orderRef, action, cancelReason, delayMinutes, ct);
+            activity.SetOutcome("success");
+        }
+        catch (Exception ex)
+        {
+            activity.RecordException(ex);
+            throw;
+        }
+    }
+
+    private async Task ApplyCoreAsync(
+        Guid deviceId,
+        string orderRef,
+        DeviceOrderActionKind action,
+        CancelReason? cancelReason,
+        int? delayMinutes,
+        CancellationToken ct)
+    {
         var (device, _) = await RequireActiveAsync(deviceId, ct);
+        Activity.Current?.SetTag(GatewayTelemetry.Tags.StoreId, device.StoreId);
 
         var order = await orders.GetByOrderRefAsync(orderRef, ct);
         if (order is null || order.StoreId != device.StoreId)
@@ -52,6 +82,10 @@ public sealed class DeviceOrderActionUseCase(
 
         switch (action)
         {
+            case DeviceOrderActionKind.Accept:
+                RequireFlag(device, DeviceFunction.AcceptOrder);
+                await acceptOrder.ExecuteAsync(device.StoreId, orderRef, detail, ct);
+                break;
             case DeviceOrderActionKind.Preparing:
                 RequireFlag(device, DeviceFunction.MarkPreparing);
                 await AdvanceToAsync(device.StoreId, order, OrderStatus.Preparing, detail, ct);

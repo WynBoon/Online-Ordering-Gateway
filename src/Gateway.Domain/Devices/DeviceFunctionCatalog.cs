@@ -23,6 +23,10 @@ public static class DeviceFunctionCatalog
         new(DeviceFunction.ViewCustomerContact, "view_customer_contact", "View customer contact",
             "Show the customer phone and email on the device."),
         new(DeviceFunction.ViewOrderNotes, "view_order_notes", "View order notes",
-            "Show channel and item special instructions.")
+            "Show channel and item special instructions."),
+        new(DeviceFunction.AcceptOrder, "accept_order", "Accept order",
+            "Held tickets: send to the till, then webhook accepted. Needed for manual-accept stores."),
+        new(DeviceFunction.ManageAvailability, "manage_availability", "Manage availability (86)",
+            "Flag PLUs out of stock on the gateway overlay. Harmony GET /menu omits them.")
     ];
 }

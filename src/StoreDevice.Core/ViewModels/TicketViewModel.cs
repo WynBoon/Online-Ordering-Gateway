@@ -88,13 +88,15 @@ public sealed class TicketViewModel : ObservableViewModel
 
     public string PrimaryText => Order.Status switch
     {
+        OrderStatus.Received => "Accept",
         OrderStatus.Preparing => "Mark ready",
         OrderStatus.Ready => "Handed over",
-        _ => PromiseLabel is { } promise ? $"Accept · {promise}" : "Accept"
+        _ => PromiseLabel is { } promise ? $"Start · {promise}" : "Start preparing"
     };
 
     public bool CanPrimary => Order.Status switch
     {
+        OrderStatus.Received => Functions.HasFlag(DeviceFunction.AcceptOrder),
         OrderStatus.Preparing => Functions.HasFlag(DeviceFunction.MarkReady),
         OrderStatus.Ready => Functions.HasFlag(DeviceFunction.MarkCompleted),
         _ => Functions.HasFlag(DeviceFunction.MarkPreparing)
@@ -117,7 +119,12 @@ public sealed class TicketViewModel : ObservableViewModel
 
     public bool CanTapPrimary => CanPrimary && !Busy;
 
-    public string SyncText => string.IsNullOrWhiteSpace(Order.PosOrderId) ? "Sending to POS…" : "In POS";
+    public string SyncText => Order.Status switch
+    {
+        OrderStatus.Received => "Waiting for accept",
+        _ when string.IsNullOrWhiteSpace(Order.PosOrderId) => "Sending to POS…",
+        _ => "In POS"
+    };
 
     public string TimerText
     {

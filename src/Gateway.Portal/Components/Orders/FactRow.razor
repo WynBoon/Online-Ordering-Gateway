@@ -1,0 +1,17 @@
+<div class="d-flex justify-space-between align-center gap-2" style="min-height: 28px">
+    <MudText Typo="Typo.body2" Class="mud-text-secondary">@Label</MudText>
+    <div class="d-flex align-center gap-1" style="min-width: 0">
+        <MudText Typo="Typo.body2" Style="text-align: right; word-break: break-all">@Value</MudText>
+        @if (Copyable)
+        {
+            <MudIconButton Icon="@Icons.Material.Outlined.ContentCopy" Size="Size.Small" aria-label="@($"Copy {Label}")" OnClick="OnCopy" />
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public bool Copyable { get; set; }
+    [Parameter] public EventCallback OnCopy { get; set; }
+}

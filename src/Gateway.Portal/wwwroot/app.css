@@ -27,3 +27,87 @@ h1:focus {
 .darker-border-checkbox.form-check-input {
     border-color: #929292;
 }
+
+/* Order timeline and live feed rows (UX-REVIEW.md items 4, 11). */
+.timeline-row {
+    display: grid;
+    grid-template-columns: 72px 84px minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: start;
+    padding: 8px 0;
+    border-top: 1px solid var(--mud-palette-lines-default);
+}
+
+.timeline-payload summary {
+    cursor: pointer;
+    list-style: none;
+}
+
+.timeline-payload pre {
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 12px;
+    background: var(--mud-palette-background-gray);
+    border-radius: 6px;
+    padding: 8px;
+    margin: 4px 0 0;
+    white-space: pre-wrap;
+    word-break: break-all;
+    max-height: 280px;
+    overflow: auto;
+}
+
+.feed-row {
+    display: grid;
+    grid-template-columns: 72px 140px 130px minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+    padding: 6px 4px;
+    border-top: 1px solid var(--mud-palette-lines-default);
+    cursor: pointer;
+}
+
+.feed-row:hover {
+    background: var(--mud-palette-action-default-hover);
+}
+
+.stage-bar {
+    display: flex;
+    gap: 6px;
+}
+
+.stage {
+    flex: 1;
+    min-width: 0;
+    text-align: center;
+}
+
+.stage-line {
+    height: 4px;
+    border-radius: 2px;
+    background: var(--mud-palette-lines-default);
+    margin-bottom: 6px;
+}
+
+.stage-line.reached {
+    background: var(--mud-palette-success);
+}
+
+.stage-line.filled-in {
+    background: var(--mud-palette-success);
+    opacity: .4;
+}
+
+@media (max-width: 700px) {
+    .timeline-row {
+        grid-template-columns: 64px minmax(0, 1fr) auto;
+    }
+
+    .feed-row {
+        grid-template-columns: 64px 110px minmax(0, 1fr) auto;
+    }
+
+    .timeline-row > :nth-child(2),
+    .feed-row > :nth-child(2) {
+        display: none;
+    }
+}

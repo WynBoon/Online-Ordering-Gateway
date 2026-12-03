@@ -60,7 +60,7 @@ public sealed class CanonicalOrder
     /// <summary>Order-level special instructions.</summary>
     public string? Notes { get; set; }
 
-    public OrderStatus Status { get; set; } = OrderStatus.Accepted;
+    public OrderStatus Status { get; set; } = OrderStatus.Received;
     public CancelReason? CancelReason { get; set; }
 
     /// <summary>Set once the POS confirms creation — GAAP's invoice number, Pilot's orderId, etc.</summary>

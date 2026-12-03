@@ -1,0 +1,48 @@
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+
+<AuthorizeView Context="auth">
+    <Authorized>
+        <MudText Typo="Typo.body2" Class="mx-3" title="@SignInName(auth.User)" Style="text-transform: none">
+            @DisplayName(auth.User)
+        </MudText>
+        <a href="/MicrosoftIdentity/Account/SignOut"
+           data-enhance-nav="false"
+           class="mx-1"
+           style="color: inherit; border: 1px solid currentColor; border-radius: 4px; padding: 6px 12px; text-decoration: none; white-space: nowrap;">
+            Sign out
+        </a>
+    </Authorized>
+</AuthorizeView>
+
+@code {
+    private static string DisplayName(ClaimsPrincipal user)
+    {
+        var name = First(user, "name", ClaimTypes.Name);
+        if (!string.IsNullOrWhiteSpace(name) && !name.Contains('@'))
+            return name;
+
+        var given = First(user, "given_name", ClaimTypes.GivenName);
+        var family = First(user, "family_name", ClaimTypes.Surname);
+        var composed = string.Join(' ', new[] { given, family }.Where(s => !string.IsNullOrWhiteSpace(s)));
+        if (!string.IsNullOrWhiteSpace(composed))
+            return composed;
+
+        return SignInName(user) ?? "Signed in";
+    }
+
+    private static string? SignInName(ClaimsPrincipal user) =>
+        First(user, "preferred_username", ClaimTypes.Upn, ClaimTypes.Email, "email", "upn");
+
+    private static string? First(ClaimsPrincipal user, params string[] types)
+    {
+        foreach (var type in types)
+        {
+            var value = user.FindFirst(type)?.Value;
+            if (!string.IsNullOrWhiteSpace(value))
+                return value;
+        }
+
+        return null;
+    }
+}

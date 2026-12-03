@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:StoreDevice.ViewModels;assembly=StoreDevice.Core"
+             xmlns:client="clr-namespace:StoreDevice.Client;assembly=StoreDevice.Core"
+             x:Class="StoreDevice.App.Pages.OutOfStockPage"
+             x:DataType="vm:OutOfStockViewModel"
+             BackgroundColor="#0B0F14">
+    <Grid RowDefinitions="Auto,Auto,Auto,*,*">
+        <Grid Padding="16,12" ColumnDefinitions="Auto,*" HeightRequest="72" BackgroundColor="#121820">
+            <Button Text="Back"
+                    Clicked="OnBackClicked"
+                    BackgroundColor="#232D39"
+                    TextColor="#F3F6FA"
+                    HeightRequest="56"
+                    WidthRequest="100"
+                    CornerRadius="14" />
+            <Label Grid.Column="1"
+                   Text="{Binding Title}"
+                   TextColor="#F3F6FA"
+                   FontSize="20"
+                   FontFamily="OpenSansSemibold"
+                   VerticalOptions="Center"
+                   Margin="16,0,0,0" />
+        </Grid>
+
+        <Label Grid.Row="1"
+               Text="{Binding Error}"
+               TextColor="#FF6B6B"
+               Margin="16,8"
+               IsVisible="{Binding HasError}" />
+
+        <VerticalStackLayout Grid.Row="2" Padding="16,8" Spacing="8">
+            <Entry Placeholder="Search menu (3+ letters or PLU)"
+                   Text="{Binding Query}"
+                   TextColor="#F3F6FA"
+                   PlaceholderColor="#8593A3"
+                   BackgroundColor="#232D39"
+                   HeightRequest="56" />
+            <HorizontalStackLayout Spacing="8">
+                <Button x:Name="UntilButton" Text="Until I turn it on" Clicked="OnUntilCleared" HeightRequest="48" />
+                <Button x:Name="HourButton" Text="1 hour" Clicked="OnOneHour" HeightRequest="48" />
+                <Button x:Name="EodButton" Text="End of day" Clicked="OnEndOfDay" HeightRequest="48" />
+            </HorizontalStackLayout>
+        </VerticalStackLayout>
+
+        <CollectionView Grid.Row="3"
+                        ItemsSource="{Binding Hits}"
+                        Margin="16,0"
+                        HeightRequest="180">
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="client:MenuSearchHitDto">
+                    <Grid ColumnDefinitions="*,Auto" HeightRequest="72" Padding="8,0">
+                        <VerticalStackLayout VerticalOptions="Center">
+                            <Label Text="{Binding Name}" TextColor="#F3F6FA" FontSize="16" />
+                            <Label Text="{Binding ExternalProductId}" TextColor="#8593A3" FontSize="13" />
+                        </VerticalStackLayout>
+                        <Button Grid.Column="1"
+                                Text="86"
+                                Clicked="OnFlagClicked"
+                                CommandParameter="{Binding .}"
+                                HeightRequest="56"
+                                WidthRequest="160"
+                                BackgroundColor="#5AA9FF"
+                                TextColor="#0B0F14"
+                                CornerRadius="14">
+                            <Button.Triggers>
+                                <DataTrigger TargetType="Button" Binding="{Binding AlreadyOutOfStock}" Value="True">
+                                    <Setter Property="Text" Value="Already out of stock" />
+                                    <Setter Property="IsEnabled" Value="False" />
+                                    <Setter Property="BackgroundColor" Value="#232D39" />
+                                    <Setter Property="TextColor" Value="#8593A3" />
+                                </DataTrigger>
+                            </Button.Triggers>
+                        </Button>
+                    </Grid>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+
+        <Grid Grid.Row="4" RowDefinitions="Auto,*" Padding="16">
+            <Label Text="Currently out of stock" TextColor="#8593A3" />
+            <Label Text="Nothing is 86'd. Search to flag an item."
+                   TextColor="#8593A3"
+                   Margin="0,24,0,0"
+                   IsVisible="{Binding IsEmpty}" />
+            <CollectionView Grid.Row="1" ItemsSource="{Binding Items}" Margin="0,8,0,0">
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="client:AvailabilityItemDto">
+                        <Grid ColumnDefinitions="*,Auto" HeightRequest="88">
+                            <VerticalStackLayout VerticalOptions="Center">
+                                <Label Text="{Binding Name}" TextColor="#F3F6FA" FontSize="16" />
+                                <Label Text="{Binding ExternalProductId}" TextColor="#8593A3" FontSize="13" />
+                                <Label Text="{Binding DetailText}" TextColor="#8593A3" FontSize="12" />
+                            </VerticalStackLayout>
+                            <Button Grid.Column="1"
+                                    Text="Back in stock"
+                                    Clicked="OnClearClicked"
+                                    CommandParameter="{Binding .}"
+                                    HeightRequest="56"
+                                    WidthRequest="160"
+                                    BackgroundColor="#232D39"
+                                    TextColor="#F3F6FA"
+                                    CornerRadius="14" />
+                        </Grid>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+        </Grid>
+    </Grid>
+</ContentPage>
